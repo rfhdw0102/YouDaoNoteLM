@@ -49,8 +49,9 @@ Thumbs.db
 .superpowers
 claude.md
 
-# docs
-docs/
+# Agent task scratch and evidence deny list
+.plan/
+.evidence-deny
 
 # Config (真实配置文件，不提交到仓库)
 /configs/config.yaml
