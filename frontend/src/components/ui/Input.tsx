@@ -17,11 +17,11 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="flex flex-col gap-1.5">
         {label && (
-          <label className="text-sm font-medium text-text-secondary">{label}</label>
+          <label className="text-sm font-medium text-text-secondary rd:text-[11.5px] rd:text-rd-ink-2">{label}</label>
         )}
         <div className="relative">
           {icon && (
-            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted">
+            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted rd:text-rd-muted">
               {icon}
             </div>
           )}
@@ -44,6 +44,13 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
               icon ? 'pl-10' : 'pl-4',
               isPassword ? 'pr-10' : 'pr-4',
               error && 'border-error focus:border-error focus:ring-error/30',
+              // Research Desk overrides (scoped by .rd)
+              'rd:rounded-[9px] rd:bg-rd-canvas rd:text-rd-ink rd:placeholder:text-rd-muted',
+              'rd:border-rd-line-strong rd:focus:border-rd-blue rd:focus:ring-[3px] rd:focus:ring-rd-blue/10',
+              'rd:transition-colors rd:duration-150 rd:text-[13px]',
+              icon ? 'rd:pl-10' : 'rd:pl-3',
+              isPassword ? 'rd:pr-10' : 'rd:pr-3',
+              error && 'rd:border-rd-danger rd:focus:border-rd-danger rd:focus:ring-rd-danger/10',
               className
             )}
             {...props}
@@ -52,14 +59,14 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             <button
               type="button"
               onClick={() => setShow((s) => !s)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary transition-colors flex items-center justify-center"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary transition-colors flex items-center justify-center rd:text-rd-muted rd:hover:text-rd-ink"
               aria-label={show ? '隐藏' : '显示'}
             >
               {show ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           )}
         </div>
-        {error && <p className="text-xs text-error">{error}</p>}
+        {error && <p className="text-xs text-error rd:text-rd-danger">{error}</p>}
       </div>
     );
   }
