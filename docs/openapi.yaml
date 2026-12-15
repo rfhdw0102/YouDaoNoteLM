@@ -1,0 +1,5069 @@
+openapi: 3.1.0
+info:
+  title: YouDaoNoteLM API
+  version: 0.1.0
+  description: 'YouDaoNoteLM HTTP API 的机器可读契约，整理自 internal/api/router.go、internal/api/v1/*/routes.go、Controller、DTO 和前端 API
+    客户端。
+
+
+    重要：当前所有 JSON 端点（包括应用错误）都返回 HTTP 200，错误通过 envelope.code 表示；SSE 与二进制下载端点例外。各操作的 x-envelope-codes 记录已观察到的业务码。'
+servers:
+- url: http://localhost:8080
+  description: 本地 Docker Compose 入口
+- url: http://localhost:8081
+  description: 本地直接运行 Go 后端
+tags:
+- name: Health
+- name: Auth
+- name: User
+- name: Notebooks
+- name: Sources
+- name: Search
+- name: Generation
+- name: Import
+- name: Chat
+- name: Feedback
+- name: UserConfig
+- name: Memory
+- name: Youdao
+- name: Admin
+- name: Providers
+- name: Files
+paths:
+  /api/v1/health:
+    get:
+      tags:
+      - Health
+      summary: 健康检查
+      operationId: get_api_v1_health
+      security: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/HealthResponse'
+          x-envelope-codes:
+          - 0
+  /api/v1/auth/captcha:
+    get:
+      tags:
+      - Auth
+      summary: 生成滑块验证码
+      operationId: get_api_v1_auth_captcha
+      security: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Captcha'
+          x-envelope-codes:
+          - 0
+          - 500
+  /api/v1/auth/register:
+    post:
+      tags:
+      - Auth
+      summary: 邮箱注册
+      operationId: post_api_v1_auth_register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 1002
+          - 500
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Auth
+      summary: 登录
+      operationId: post_api_v1_auth_login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/LoginResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 1003
+          - 1007
+          - 500
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Auth
+      summary: 撤销 Token
+      operationId: post_api_v1_auth_logout
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 500
+  /api/v1/auth/send-code:
+    post:
+      tags:
+      - Auth
+      summary: 发送邮箱验证码
+      operationId: post_api_v1_auth_send_code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendCodeRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/RetryAfterResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 1002
+          - 1101
+          - 1102
+          - 1103
+          - 1104
+          - 500
+  /api/v1/auth/reset-password:
+    post:
+      tags:
+      - Auth
+      summary: 重置密码
+      operationId: post_api_v1_auth_reset_password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 1101
+          - 1102
+          - 1103
+          - 1104
+          - 500
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - Auth
+      summary: 轮换 Access/Refresh Token
+      operationId: post_api_v1_auth_refresh
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/LoginResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 1005
+          - 1006
+          - 500
+  /api/v1/user/profile:
+    get:
+      tags:
+      - User
+      summary: 当前用户资料
+      operationId: get_api_v1_user_profile
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/User'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 1001
+          - 500
+    put:
+      tags:
+      - User
+      summary: 更新个人资料
+      operationId: put_api_v1_user_profile
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/user/username:
+    put:
+      tags:
+      - User
+      summary: 修改用户名
+      operationId: put_api_v1_user_username
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeUsernameRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 1002
+          - 500
+  /api/v1/user/avatar:
+    post:
+      tags:
+      - User
+      summary: 上传头像
+      operationId: post_api_v1_user_avatar
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+              required:
+              - avatar
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AvatarResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/user/password:
+    post:
+      tags:
+      - User
+      summary: 修改密码并撤销当前 Token
+      operationId: post_api_v1_user_password
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/MessageResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 1003
+          - 500
+  /api/v1/user/account:
+    delete:
+      tags:
+      - User
+      summary: 删除账号并撤销 Token
+      operationId: delete_api_v1_user_account
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/MessageResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 1101
+          - 1102
+          - 1103
+          - 1104
+          - 500
+  /api/v1/user/list:
+    get:
+      tags:
+      - User
+      summary: 分页列出用户
+      operationId: get_api_v1_user_list
+      description: 当前实现只要求 JWT，不要求管理员角色。
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/UserPage'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks:
+    post:
+      tags:
+      - Notebooks
+      summary: 创建笔记本
+      operationId: post_api_v1_notebooks
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotebookRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Notebook'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+    get:
+      tags:
+      - Notebooks
+      summary: 列出自己的笔记本
+      operationId: get_api_v1_notebooks
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Notebook'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}:
+    put:
+      tags:
+      - Notebooks
+      summary: 重命名笔记本
+      operationId: put_api_v1_notebooks_nbId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotebookRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 404
+          - 500
+    delete:
+      tags:
+      - Notebooks
+      summary: 删除笔记本
+      operationId: delete_api_v1_notebooks_nbId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 404
+          - 500
+  /api/v1/notebooks/{nbId}/sources:
+    get:
+      tags:
+      - Sources
+      summary: 分页列出知识源
+      operationId: get_api_v1_notebooks_nbId_sources
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/SourcePage'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/sources/{id}:
+    get:
+      tags:
+      - Sources
+      summary: 知识源详情
+      operationId: get_api_v1_notebooks_nbId_sources_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Source'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 404
+          - 500
+    put:
+      tags:
+      - Sources
+      summary: 重命名知识源
+      operationId: put_api_v1_notebooks_nbId_sources_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+              required:
+              - name
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+    delete:
+      tags:
+      - Sources
+      summary: 删除知识源
+      operationId: delete_api_v1_notebooks_nbId_sources_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/sources/batch-delete:
+    post:
+      tags:
+      - Sources
+      summary: 批量删除知识源
+      operationId: post_api_v1_notebooks_nbId_sources_batch_delete
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchDeleteRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/sources/delete-failed:
+    post:
+      tags:
+      - Sources
+      summary: 删除失败知识源
+      operationId: post_api_v1_notebooks_nbId_sources_delete_failed
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/CountResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/sources/{id}/content:
+    get:
+      tags:
+      - Sources
+      summary: 获取解析后的内容
+      operationId: get_api_v1_notebooks_nbId_sources_id_content
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ContentResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/sources/{id}/original:
+    get:
+      tags:
+      - Sources
+      summary: 获取原始内容
+      operationId: get_api_v1_notebooks_nbId_sources_id_original
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/OriginalContentResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/sources/{id}/download:
+    get:
+      tags:
+      - Sources
+      summary: 获取下载 URL
+      operationId: get_api_v1_notebooks_nbId_sources_id_download
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/DownloadURLResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/sources/from-note:
+    post:
+      tags:
+      - Sources
+      summary: 将笔记保存为知识源
+      operationId: post_api_v1_notebooks_nbId_sources_from_note
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteSourceRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Source'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/sources/delete-by-note:
+    post:
+      tags:
+      - Sources
+      summary: 删除笔记衍生的知识源
+      operationId: post_api_v1_notebooks_nbId_sources_delete_by_note
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteByNoteRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/sources/reimport-all:
+    post:
+      tags:
+      - Sources
+      summary: 重新导入所有未向量化知识源
+      operationId: post_api_v1_sources_reimport_all
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ReimportCountResponse'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 500
+  /api/v1/sources/reimport:
+    post:
+      tags:
+      - Sources
+      summary: 重新导入选定知识源
+      operationId: post_api_v1_sources_reimport
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReimportRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ReimportCountResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/search:
+    post:
+      tags:
+      - Search
+      summary: Agent 搜索
+      operationId: post_api_v1_notebooks_nbId_search
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/SearchResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 40010
+          - 40011
+          - 40012
+          - 40013
+          - 40014
+          - 40015
+          - 40016
+          - 40020
+          - 40021
+          - 40022
+          - 40023
+          - 500
+  /api/v1/notebooks/{nbId}/search/stream:
+    post:
+      tags:
+      - Search
+      summary: 流式 Agent 搜索
+      operationId: post_api_v1_notebooks_nbId_search_stream
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+      responses:
+        '200':
+          description: SSE data 帧为 SearchAgentEvent JSON；每 15 秒发送 heartbeat 注释帧。
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: 每个 data 帧承载一个 JSON 事件对象。
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/search/url:
+    post:
+      tags:
+      - Search
+      summary: 异步导入网页 URL
+      operationId: post_api_v1_notebooks_nbId_search_url
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/URLImportRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/URLImportResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/search/import:
+    post:
+      tags:
+      - Search
+      summary: 导入搜索选中项
+      operationId: post_api_v1_notebooks_nbId_search_import
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchImportRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/SearchImportResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/generations:
+    post:
+      tags:
+      - Generation
+      summary: 提交异步生成任务
+      operationId: post_api_v1_generations
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerationRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/GenerationTask'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 40020
+          - 40021
+          - 40022
+          - 40023
+          - 500
+  /api/v1/generations/tasks:
+    get:
+      tags:
+      - Generation
+      summary: 列出生成任务
+      operationId: get_api_v1_generations_tasks
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: notebook_id
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/GenerationTask'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/generations/tasks/{taskId}:
+    get:
+      tags:
+      - Generation
+      summary: 生成任务详情
+      operationId: get_api_v1_generations_tasks_taskId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/GenerationTask'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 404
+          - 500
+    delete:
+      tags:
+      - Generation
+      summary: 取消或删除生成任务
+      operationId: delete_api_v1_generations_tasks_taskId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 404
+          - 500
+  /api/v1/generations/export:
+    post:
+      tags:
+      - Generation
+      summary: 导出生成结果
+      operationId: post_api_v1_generations_export
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportRequest'
+      responses:
+        '200':
+          description: 成功返回附件字节；失败仍为 HTTP 200 JSON envelope。
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            text/html:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/notebooks/{nbId}/import/file:
+    post:
+      tags:
+      - Import
+      summary: 上传并导入文档
+      operationId: post_api_v1_notebooks_nbId_import_file
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Source'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 40001
+          - 40002
+          - 40003
+          - 500
+  /api/v1/notebooks/{nbId}/import/audio/preview:
+    post:
+      tags:
+      - Import
+      summary: 创建音频 ASR 预览
+      operationId: post_api_v1_notebooks_nbId_import_audio_preview
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AudioPreviewCreated'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 40031
+          - 500
+  /api/v1/import/audio/confirm:
+    post:
+      tags:
+      - Import
+      summary: 确认转写并导入
+      operationId: post_api_v1_import_audio_confirm
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AudioConfirmRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Source'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 40005
+          - 40009
+          - 500
+  /api/v1/import/audio/preview/{previewId}:
+    get:
+      tags:
+      - Import
+      summary: 音频预览状态
+      operationId: get_api_v1_import_audio_preview_previewId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: previewId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AudioPreview'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 40009
+          - 500
+  /api/v1/import/tasks/{taskId}:
+    get:
+      tags:
+      - Import
+      summary: 导入任务状态
+      operationId: get_api_v1_import_tasks_taskId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ImportTask'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+    delete:
+      tags:
+      - Import
+      summary: 取消或删除导入任务
+      operationId: delete_api_v1_import_tasks_taskId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/chat/conversations:
+    post:
+      tags:
+      - Chat
+      summary: 创建会话
+      operationId: post_api_v1_chat_conversations
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ConversationCreated'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/chat/notebooks/{nbId}/conversations:
+    get:
+      tags:
+      - Chat
+      summary: 列出笔记本会话
+      operationId: get_api_v1_chat_notebooks_nbId_conversations
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: nbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Conversation'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/chat/conversations/{convId}:
+    get:
+      tags:
+      - Chat
+      summary: 会话详情
+      operationId: get_api_v1_chat_conversations_convId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: convId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Conversation'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 404
+          - 500
+    put:
+      tags:
+      - Chat
+      summary: 重命名会话
+      operationId: put_api_v1_chat_conversations_convId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: convId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+              required:
+              - title
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 404
+          - 500
+    delete:
+      tags:
+      - Chat
+      summary: 删除会话
+      operationId: delete_api_v1_chat_conversations_convId
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: convId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 404
+          - 500
+  /api/v1/chat/conversations/{convId}/messages:
+    get:
+      tags:
+      - Chat
+      summary: 消息历史
+      operationId: get_api_v1_chat_conversations_convId_messages
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: convId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Message'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 404
+          - 500
+    post:
+      tags:
+      - Chat
+      summary: 发送消息并流式回答
+      operationId: post_api_v1_chat_conversations_convId_messages
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: convId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '200':
+          description: Gin 命名 SSE 事件；事件 data 为 StreamEvent JSON，data 字段为多态负载。
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: 每个 data 帧承载一个 JSON 事件对象。
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/chat/conversations/{convId}/stop:
+    post:
+      tags:
+      - Chat
+      summary: 停止当前生成
+      operationId: post_api_v1_chat_conversations_convId_stop
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: convId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/chat/messages/{messageId}/feedback:
+    put:
+      tags:
+      - Feedback
+      summary: 创建或更新回答反馈
+      operationId: put_api_v1_chat_messages_messageId_feedback
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Feedback'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 404
+          - 500
+    delete:
+      tags:
+      - Feedback
+      summary: 撤回回答反馈
+      operationId: delete_api_v1_chat_messages_messageId_feedback
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 404
+          - 500
+  /api/v1/user/config/{type}/test:
+    post:
+      tags:
+      - UserConfig
+      summary: 测试 Provider 配置
+      operationId: post_api_v1_user_config_type_test
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - llm
+          - search
+          - asr
+          - embedding
+          - reranker
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ConfigTestResult'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 60001
+          - 500
+  /api/v1/user/config/active/{type}:
+    get:
+      tags:
+      - UserConfig
+      summary: 获取生效配置摘要
+      operationId: get_api_v1_user_config_active_type
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - llm
+          - search
+          - asr
+          - embedding
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ActiveConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 500
+  /api/v1/user/config/llm:
+    get:
+      tags:
+      - UserConfig
+      summary: 列出 llm 配置
+      operationId: get_api_v1_user_config_llm
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/LLMConfig'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 500
+    post:
+      tags:
+      - UserConfig
+      summary: 创建 llm 配置
+      operationId: post_api_v1_user_config_llm
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/LLMConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 60001
+          - 500
+  /api/v1/user/config/llm/{id}:
+    put:
+      tags:
+      - UserConfig
+      summary: 更新 llm 配置
+      operationId: put_api_v1_user_config_llm_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/LLMConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 60001
+          - 500
+    delete:
+      tags:
+      - UserConfig
+      summary: 删除 llm 配置
+      operationId: delete_api_v1_user_config_llm_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/user/config/search:
+    get:
+      tags:
+      - UserConfig
+      summary: 列出 search 配置
+      operationId: get_api_v1_user_config_search
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 500
+    post:
+      tags:
+      - UserConfig
+      summary: 创建 search 配置
+      operationId: post_api_v1_user_config_search
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 60001
+          - 500
+  /api/v1/user/config/search/{id}:
+    put:
+      tags:
+      - UserConfig
+      summary: 更新 search 配置
+      operationId: put_api_v1_user_config_search_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 60001
+          - 500
+    delete:
+      tags:
+      - UserConfig
+      summary: 删除 search 配置
+      operationId: delete_api_v1_user_config_search_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/user/config/asr:
+    get:
+      tags:
+      - UserConfig
+      summary: 列出 asr 配置
+      operationId: get_api_v1_user_config_asr
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 500
+    post:
+      tags:
+      - UserConfig
+      summary: 创建 asr 配置
+      operationId: post_api_v1_user_config_asr
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 60001
+          - 500
+  /api/v1/user/config/asr/{id}:
+    put:
+      tags:
+      - UserConfig
+      summary: 更新 asr 配置
+      operationId: put_api_v1_user_config_asr_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 60001
+          - 500
+    delete:
+      tags:
+      - UserConfig
+      summary: 删除 asr 配置
+      operationId: delete_api_v1_user_config_asr_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/user/config/embedding:
+    get:
+      tags:
+      - UserConfig
+      summary: 列出 embedding 配置
+      operationId: get_api_v1_user_config_embedding
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 500
+    post:
+      tags:
+      - UserConfig
+      summary: 创建 embedding 配置
+      operationId: post_api_v1_user_config_embedding
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 60001
+          - 500
+  /api/v1/user/config/embedding/{id}:
+    put:
+      tags:
+      - UserConfig
+      summary: 更新 embedding 配置
+      operationId: put_api_v1_user_config_embedding_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 60001
+          - 500
+    delete:
+      tags:
+      - UserConfig
+      summary: 删除 embedding 配置
+      operationId: delete_api_v1_user_config_embedding_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/user/config/reranker:
+    get:
+      tags:
+      - UserConfig
+      summary: 列出 reranker 配置
+      operationId: get_api_v1_user_config_reranker
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 500
+    post:
+      tags:
+      - UserConfig
+      summary: 创建 reranker 配置
+      operationId: post_api_v1_user_config_reranker
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 60001
+          - 500
+  /api/v1/user/config/reranker/{id}:
+    put:
+      tags:
+      - UserConfig
+      summary: 更新 reranker 配置
+      operationId: put_api_v1_user_config_reranker_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/UserConfig'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 60001
+          - 500
+    delete:
+      tags:
+      - UserConfig
+      summary: 删除 reranker 配置
+      operationId: delete_api_v1_user_config_reranker_id
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/user/config/embedding/{id}/collection:
+    delete:
+      tags:
+      - UserConfig
+      summary: 删除 Embedding 配置及向量集合
+      operationId: delete_api_v1_user_config_embedding_id_collection
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 500
+  /api/v1/user/memories:
+    get:
+      tags:
+      - Memory
+      summary: 列出输出偏好
+      operationId: get_api_v1_user_memories
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Preference'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 2001
+          - 500
+  /api/v1/user/memories/{type}:
+    put:
+      tags:
+      - Memory
+      summary: 新增或更新输出偏好
+      operationId: put_api_v1_user_memories_type
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/MemoryType'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferenceRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Preference'
+          x-envelope-codes:
+          - 0
+          - 2001
+          - 401
+          - 500
+    delete:
+      tags:
+      - Memory
+      summary: 删除输出偏好
+      operationId: delete_api_v1_user_memories_type
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/MemoryType'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 2001
+          - 401
+          - 500
+  /api/v1/youdao/bind:
+    post:
+      tags:
+      - Youdao
+      summary: 绑定有道 API Key
+      operationId: post_api_v1_youdao_bind
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/YoudaoBindRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 40007
+          - 500
+    delete:
+      tags:
+      - Youdao
+      summary: 解绑有道
+      operationId: delete_api_v1_youdao_bind
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 500
+    get:
+      tags:
+      - Youdao
+      summary: 查询绑定状态
+      operationId: get_api_v1_youdao_bind
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/BindingStatus'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 500
+  /api/v1/youdao/notes:
+    get:
+      tags:
+      - Youdao
+      summary: 浏览笔记和文件夹
+      operationId: get_api_v1_youdao_notes
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: folderId
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/NoteItem'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 40007
+          - 500
+  /api/v1/youdao/import:
+    post:
+      tags:
+      - Youdao
+      summary: 导入单篇有道笔记
+      operationId: post_api_v1_youdao_import
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/YoudaoImportRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Source'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 40007
+          - 40008
+          - 500
+  /api/v1/youdao/import/batch:
+    post:
+      tags:
+      - Youdao
+      summary: 批量导入有道笔记
+      operationId: post_api_v1_youdao_import_batch
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/YoudaoBatchImportRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/YoudaoBatchImportResponse'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 40007
+          - 40008
+          - 500
+  /api/v1/admin/users:
+    get:
+      tags:
+      - Admin
+      summary: 分页列出用户
+      operationId: get_api_v1_admin_users
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AdminUserPage'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 403
+          - 500
+  /api/v1/admin/users/{id}/status:
+    put:
+      tags:
+      - Admin
+      summary: 启用或禁用用户
+      operationId: put_api_v1_admin_users_id_status
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserStatusRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 403
+          - 500
+  /api/v1/admin/config/status:
+    get:
+      tags:
+      - Admin
+      summary: 配置组状态汇总
+      operationId: get_api_v1_admin_config_status
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ConfigStatusResponse'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 403
+          - 500
+  /api/v1/admin/config/{group}:
+    get:
+      tags:
+      - Admin
+      summary: 列出配置组
+      operationId: get_api_v1_admin_config_group
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: group
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/SysConfig'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 403
+          - 500
+    post:
+      tags:
+      - Admin
+      summary: 新增配置
+      operationId: post_api_v1_admin_config_group
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: group
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 403
+          - 500
+  /api/v1/admin/config/{group}/{key}:
+    put:
+      tags:
+      - Admin
+      summary: 更新配置
+      operationId: put_api_v1_admin_config_group_key
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: group
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateConfigRequest'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 403
+          - 500
+    delete:
+      tags:
+      - Admin
+      summary: 删除配置
+      operationId: delete_api_v1_admin_config_group_key
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: group
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 401
+          - 403
+          - 500
+  /api/v1/admin/feedback/overview:
+    get:
+      tags:
+      - Admin
+      summary: 反馈聚合概览
+      operationId: get_api_v1_admin_feedback_overview
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+        description: RFC3339；与 to 的区间不得超过 31 天。
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+        description: RFC3339；不得早于 from。
+      - name: rating
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - up
+          - down
+      - name: reason
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - other
+          - preference_matched
+          - helpful
+          - citation_reliable
+          - citation_inaccurate
+          - requirement_misunderstood
+          - style_not_expected
+          - not_helpful
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/FeedbackOverview'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 403
+          - 500
+  /api/v1/admin/feedback:
+    get:
+      tags:
+      - Admin
+      summary: 分页反馈明细
+      operationId: get_api_v1_admin_feedback
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+        description: RFC3339；与 to 的区间不得超过 31 天。
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+        description: RFC3339；不得早于 from。
+      - name: rating
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - up
+          - down
+      - name: reason
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - other
+          - preference_matched
+          - helpful
+          - citation_reliable
+          - citation_inaccurate
+          - requirement_misunderstood
+          - style_not_expected
+          - not_helpful
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AdminFeedbackPage'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 403
+          - 500
+  /api/v1/admin/feedback/export.csv:
+    get:
+      tags:
+      - Admin
+      summary: 导出反馈 CSV
+      operationId: get_api_v1_admin_feedback_export_csv
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+        description: RFC3339；与 to 的区间不得超过 31 天。
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+        description: RFC3339；不得早于 from。
+      - name: rating
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - up
+          - down
+      - name: reason
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - other
+          - preference_matched
+          - helpful
+          - citation_reliable
+          - citation_inaccurate
+          - requirement_misunderstood
+          - style_not_expected
+          - not_helpful
+      responses:
+        '200':
+          description: 成功返回 CSV 字节并带 X-Export-Rows；错误仍为 HTTP 200 JSON envelope。
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 400
+          - 401
+          - 403
+          - 500
+  /api/v1/providers:
+    get:
+      tags:
+      - Providers
+      summary: 列出已注册 Provider
+      operationId: get_api_v1_providers
+      security: []
+      parameters:
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: show_all
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 'true'
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ProviderListResponse'
+          x-envelope-codes:
+          - 0
+  /api/v1/providers/active:
+    get:
+      tags:
+      - Providers
+      summary: 查询生效 Provider
+      operationId: get_api_v1_providers_active
+      security:
+      - bearerAuth: []
+      - {}
+      parameters:
+      - name: type
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Envelope'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ActiveProvider'
+          x-envelope-codes:
+          - 0
+          - 400
+  /api/v1/files/avatar/{objectName}:
+    get:
+      tags:
+      - Files
+      summary: 代理下载头像
+      operationId: get_api_v1_files_avatar_objectName
+      security: []
+      parameters:
+      - name: objectName
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 可包含斜杠的通配对象路径。
+      responses:
+        '200':
+          description: 成功返回图片字节；失败使用 HTTP 200 JSON envelope。
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          x-envelope-codes:
+          - 0
+          - 404
+          - 500
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Envelope:
+      type: object
+      description: 项目统一 JSON 响应信封。当前实现所有 JSON 响应均使用 HTTP 200。
+      properties:
+        code:
+          type: integer
+          minimum: 0
+          description: 0 表示成功；非 0 为应用错误码。
+        message:
+          type: string
+        data:
+          description: 业务数据；无数据时省略。
+      required:
+      - code
+      - message
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        message:
+          type: string
+      required:
+      - status
+      - message
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+      - message
+    CountResponse:
+      type: object
+      properties:
+        deleted_count:
+          type: integer
+          format: int64
+      required:
+      - deleted_count
+    ReimportCountResponse:
+      type: object
+      properties:
+        reimported_count:
+          type: integer
+      required:
+      - reimported_count
+    AvatarResponse:
+      type: object
+      properties:
+        avatar:
+          type: string
+      required:
+      - avatar
+    ContentResponse:
+      type: object
+      properties:
+        content:
+          type: string
+      required:
+      - content
+    OriginalContentResponse:
+      type: object
+      properties:
+        content:
+          type: string
+        type:
+          type: string
+      required:
+      - content
+      - type
+    DownloadURLResponse:
+      type: object
+      properties:
+        url:
+          type: string
+      required:
+      - url
+    RetryAfterResponse:
+      type: object
+      properties:
+        retry_after:
+          type: integer
+      required:
+      - retry_after
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          minimum: 0
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        nickname:
+          type: string
+        avatar:
+          type: string
+        role:
+          type: string
+          enum:
+          - user
+          - admin
+        status:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - username
+      - email
+      - nickname
+      - avatar
+      - role
+      - status
+      - created_at
+      - updated_at
+    AdminUser:
+      type: object
+      properties:
+        id:
+          type: integer
+          minimum: 0
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        nickname:
+          type: string
+        avatar:
+          type: string
+        role:
+          type: string
+          enum:
+          - user
+          - admin
+        status:
+          type: integer
+        enabled:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - username
+      - email
+      - nickname
+      - avatar
+      - role
+      - status
+      - enabled
+      - created_at
+      - updated_at
+    Captcha:
+      type: object
+      properties:
+        captcha_id:
+          type: string
+        background:
+          type: string
+          description: base64 编码图片
+        slider:
+          type: string
+          description: base64 编码图片
+        slider_size:
+          type: integer
+        bg_width:
+          type: integer
+        bg_height:
+          type: integer
+        slider_start_x:
+          type: integer
+        slider_start_y:
+          type: integer
+      required:
+      - captcha_id
+      - background
+      - slider
+      - slider_size
+      - bg_width
+      - bg_height
+      - slider_start_x
+      - slider_start_y
+    LoginResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - access_token
+      - refresh_token
+      - user
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 20
+        confirm_password:
+          type: string
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+      required:
+      - email
+      - password
+      - confirm_password
+      - code
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        captcha_id:
+          type: string
+        captcha_x:
+          type: integer
+          minimum: 0
+          description: 当前 binding required 会使 0 也触发校验失败。
+      required:
+      - email
+      - password
+      - captcha_id
+      - captcha_x
+    LogoutRequest:
+      type: object
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+    SendCodeRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        type:
+          type: string
+          enum:
+          - register
+          - reset
+          - delete_account
+      required:
+      - email
+      - type
+    ResetPasswordRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 20
+        confirm_password:
+          type: string
+      required:
+      - email
+      - code
+      - new_password
+      - confirm_password
+    RefreshRequest:
+      type: object
+      properties:
+        refresh_token:
+          type: string
+      required:
+      - refresh_token
+    UpdateProfileRequest:
+      type: object
+      properties:
+        nickname:
+          type: string
+          maxLength: 50
+        avatar:
+          type: string
+          format: uri
+          maxLength: 255
+    ChangeUsernameRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+      required:
+      - username
+    ChangePasswordRequest:
+      type: object
+      properties:
+        old_password:
+          type: string
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 20
+      required:
+      - old_password
+      - new_password
+    DeleteAccountRequest:
+      type: object
+      properties:
+        password:
+          type: string
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+      required:
+      - password
+      - code
+    Page:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            description: 当前页数据；具体元素类型由端点定义。
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+        total_page:
+          type: integer
+          minimum: 0
+      required:
+      - list
+      - total
+      - page
+      - size
+      - total_page
+    UserPage:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+        total_page:
+          type: integer
+          minimum: 0
+      required:
+      - list
+      - total
+      - page
+      - size
+      - total_page
+    AdminUserPage:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUser'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+        total_page:
+          type: integer
+          minimum: 0
+      required:
+      - list
+      - total
+      - page
+      - size
+      - total_page
+    SourcePage:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/Source'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+        total_page:
+          type: integer
+          minimum: 0
+      required:
+      - list
+      - total
+      - page
+      - size
+      - total_page
+    AdminFeedbackPage:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminFeedbackItem'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+        total_page:
+          type: integer
+          minimum: 0
+      required:
+      - list
+      - total
+      - page
+      - size
+      - total_page
+    Notebook:
+      type: object
+      properties:
+        id:
+          type: integer
+          minimum: 0
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - name
+      - created_at
+      - updated_at
+    NotebookRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+      required:
+      - name
+    Source:
+      type: object
+      properties:
+        id:
+          type: integer
+          minimum: 0
+        notebook_id:
+          type: integer
+          minimum: 0
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - file
+          - url
+          - audio
+          - note
+          - youdao
+        original_url:
+          type: string
+        file_path:
+          type: string
+        file_size:
+          type: integer
+          format: int64
+        mime_type:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - processing
+          - ready
+          - failed
+        error_message:
+          type: string
+        vectorized:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - notebook_id
+      - name
+      - type
+      - status
+      - vectorized
+      - created_at
+      - updated_at
+    BatchDeleteRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+          minItems: 1
+      required:
+      - ids
+    NoteSourceRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+      required:
+      - title
+      - content
+    DeleteByNoteRequest:
+      type: object
+      properties:
+        title:
+          type: string
+      required:
+      - title
+    ReimportRequest:
+      type: object
+      properties:
+        source_ids:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+      required:
+      - source_ids
+    SearchRequest:
+      type: object
+      properties:
+        query:
+          type: string
+          maxLength: 500
+      required:
+      - query
+    SearchResultItem:
+      type: object
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+        snippet:
+          type: string
+        score:
+          type: number
+        reason:
+          type: string
+      required:
+      - title
+      - url
+      - snippet
+      - score
+      - reason
+    SearchResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchResultItem'
+        summary:
+          type: string
+        search_rounds:
+          type: integer
+      required:
+      - results
+      - summary
+      - search_rounds
+    SearchImportItem:
+      type: object
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+      required:
+      - url
+    SearchImportRequest:
+      type: object
+      description: urls 与 items 至少提供一个非空数组。
+      properties:
+        urls:
+          type: array
+          items:
+            type: string
+            format: uri
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchImportItem'
+    URLImportRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+      required:
+      - url
+    URLImportResponse:
+      type: object
+      properties:
+        task_id:
+          type: string
+        source_id:
+          type: integer
+          minimum: 0
+      required:
+      - task_id
+      - source_id
+    SearchImportResponse:
+      type: object
+      properties:
+        task_id:
+          type: string
+        source_ids:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+      required:
+      - task_id
+      - source_ids
+    SearchAgentEvent:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - content
+          - tool_call
+          - search_round
+          - error
+          - done
+        content:
+          type: string
+        role:
+          type: string
+        tool_name:
+          type: string
+        tool_args:
+          type: string
+        search_rounds:
+          type: integer
+        error:
+          type: string
+        error_code:
+          type: integer
+      required:
+      - type
+    GenerationRequest:
+      type: object
+      properties:
+        notebook_id:
+          type: integer
+          minimum: 0
+        markdown:
+          type: string
+        type:
+          type: string
+          enum:
+          - mindmap
+          - ppt
+          - quiz
+          - note
+        prompt:
+          type: string
+        options:
+          type: object
+          additionalProperties: true
+        source_ids:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        use_web:
+          type: boolean
+        allow_degrade:
+          type: boolean
+      required:
+      - markdown
+      - type
+    GenerationReference:
+      type: object
+      properties:
+        source_id:
+          type: integer
+          minimum: 0
+        source_name:
+          type: string
+        content:
+          type: string
+        score:
+          type: number
+        heading:
+          type: string
+        chapter_path:
+          type: string
+      required:
+      - source_id
+      - content
+    GenerationResponse:
+      type: object
+      properties:
+        type:
+          type: string
+        content:
+          type: string
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenerationReference'
+        search_results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchResultItem'
+        meta:
+          type: object
+          additionalProperties: true
+      required:
+      - type
+      - content
+    GenerationTask:
+      type: object
+      properties:
+        task_id:
+          type: string
+        user_id:
+          type: integer
+          minimum: 0
+        notebook_id:
+          type: integer
+          minimum: 0
+        type:
+          type: string
+          enum:
+          - mindmap
+          - ppt
+          - quiz
+          - note
+        status:
+          type: string
+          enum:
+          - pending
+          - running
+          - completed
+          - failed
+          - cancelled
+        result:
+          $ref: '#/components/schemas/GenerationResponse'
+        error:
+          type: string
+        meta:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+        sequence:
+          type: integer
+          format: int64
+      required:
+      - task_id
+      - user_id
+      - type
+      - status
+      - created_at
+      - updated_at
+    ExportRequest:
+      type: object
+      properties:
+        type:
+          type: string
+        content:
+          type: string
+        title:
+          type: string
+        template:
+          type: string
+      required:
+      - type
+      - content
+    AudioConfirmRequest:
+      type: object
+      properties:
+        preview_id:
+          type: string
+        content:
+          anyOf:
+          - type: string
+          - type: 'null'
+        notebook_id:
+          type: integer
+          minimum: 0
+      required:
+      - preview_id
+      - notebook_id
+    AudioPreview:
+      type: object
+      properties:
+        preview_id:
+          type: string
+        user_id:
+          type: integer
+          minimum: 0
+        notebook_id:
+          type: integer
+          minimum: 0
+        file_name:
+          type: string
+        file_path:
+          type: string
+        file_size:
+          type: integer
+          format: int64
+        transcribed_text:
+          type: string
+        status:
+          type: string
+        error_msg:
+          type: string
+        expires_at:
+          type: integer
+          format: int64
+      required:
+      - preview_id
+      - user_id
+      - notebook_id
+      - file_name
+      - status
+      - expires_at
+    AudioPreviewCreated:
+      type: object
+      properties:
+        preview_id:
+          type: string
+        file_name:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+      required:
+      - preview_id
+      - file_name
+      - status
+    ImportTask:
+      type: object
+      properties:
+        task_id:
+          type: string
+        user_id:
+          type: integer
+          minimum: 0
+        notebook_id:
+          type: integer
+          minimum: 0
+        task_type:
+          type: string
+        total_count:
+          type: integer
+        processed_count:
+          type: integer
+        success_count:
+          type: integer
+        fail_count:
+          type: integer
+        status:
+          type: string
+        error_detail:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+      required:
+      - task_id
+      - user_id
+      - notebook_id
+      - task_type
+      - status
+      - created_at
+    ConversationRequest:
+      type: object
+      properties:
+        notebook_id:
+          type: integer
+          minimum: 0
+        title:
+          type: string
+      required:
+      - notebook_id
+    Conversation:
+      type: object
+      properties:
+        id:
+          type: integer
+          minimum: 0
+        title:
+          type: string
+        notebook_id:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - title
+      - notebook_id
+      - created_at
+      - updated_at
+    ConversationCreated:
+      type: object
+      properties:
+        id:
+          type: integer
+          minimum: 0
+      required:
+      - id
+    SendMessageRequest:
+      type: object
+      properties:
+        content:
+          type: string
+        source_ids:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        notebook_id:
+          type: integer
+          minimum: 0
+        llm_config_id:
+          type: integer
+          minimum: 0
+      required:
+      - content
+    Reference:
+      type: object
+      properties:
+        source_id:
+          type: integer
+          minimum: 0
+        source_name:
+          type: string
+        parent_block_id:
+          type: integer
+          format: int64
+        chunk_content:
+          type: string
+        score:
+          type: number
+      required:
+      - source_id
+      - source_name
+      - parent_block_id
+      - chunk_content
+      - score
+    MessageMetadata:
+      type: object
+      properties:
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reference'
+    Feedback:
+      type: object
+      properties:
+        rating:
+          type: string
+          enum:
+          - up
+          - down
+        reason:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - rating
+      - reason
+      - updated_at
+    Message:
+      type: object
+      properties:
+        id:
+          type: integer
+          minimum: 0
+        role:
+          type: string
+        content:
+          type: string
+        metadata:
+          $ref: '#/components/schemas/MessageMetadata'
+        feedback:
+          $ref: '#/components/schemas/Feedback'
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - role
+      - content
+      - created_at
+    FeedbackRequest:
+      type: object
+      properties:
+        rating:
+          type: string
+          enum:
+          - up
+          - down
+        reason:
+          type: string
+      required:
+      - rating
+      - reason
+    StreamEvent:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - token
+          - tool_call
+          - tool_result
+          - reference
+          - title
+          - done
+          - error
+          - sub_agent_start
+          - sub_agent_end
+          - sub_agent_token
+          - sub_agent_tool_call
+          - sub_agent_tool_result
+          - search_started
+          - search_results
+          - generation_started
+          - generation_result
+          - answer_persisted
+        content:
+          type: string
+        data:
+          description: 多态数据；done 携带引用，answer_persisted 携带 message_id。
+      required:
+      - type
+      - content
+    UserConfigRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        provider:
+          type: string
+          minLength: 1
+        api_key:
+          type: string
+        api_url:
+          type: string
+        model:
+          type: string
+        dimensions:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        daily_quota:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        extra_config:
+          description: 任意 JSON 值。
+        enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+      required:
+      - name
+      - provider
+    ConfigTestResult:
+      type: object
+      properties:
+        healthy:
+          type: boolean
+        message:
+          type: string
+        latency_ms:
+          type: integer
+          format: int64
+        detail:
+          type: string
+      required:
+      - healthy
+      - message
+      - latency_ms
+    ActiveConfig:
+      oneOf:
+      - type: object
+        properties:
+          config_type:
+            type: string
+          name:
+            type: string
+          provider:
+            type: string
+          api_url:
+            type: string
+          model:
+            type: string
+          enabled:
+            type: boolean
+          source:
+            type: string
+            enum:
+            - user
+            - system
+          active:
+            type: boolean
+            enum:
+            - true
+        required:
+        - config_type
+        - name
+        - provider
+        - api_url
+        - model
+        - enabled
+        - source
+        - active
+      - type: object
+        properties:
+          config_type:
+            type: string
+          active:
+            type: boolean
+            enum:
+            - false
+          message:
+            type: string
+        required:
+        - config_type
+        - active
+        - message
+    LLMConfig:
+      type: object
+      properties:
+        id:
+          type: integer
+          minimum: 0
+        user_id:
+          type: integer
+          minimum: 0
+        name:
+          type: string
+        provider:
+          type: string
+        api_key:
+          type: string
+          description: 当前实现会返回解密后的 API Key；这是既有安全风险。
+        api_url:
+          type: string
+        model:
+          type: string
+        enabled:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - name
+      - provider
+      - api_key
+      - api_url
+      - model
+      - enabled
+      - created_at
+      - updated_at
+    UserConfig:
+      type: object
+      properties:
+        id:
+          type: integer
+          minimum: 0
+        user_id:
+          type: integer
+          minimum: 0
+        config_type:
+          type: string
+        name:
+          type: string
+        provider:
+          type: string
+        api_key:
+          type: string
+          description: 当前实现会返回解密后的 API Key；这是既有安全风险。
+        api_url:
+          type: string
+        model:
+          type: string
+        dimensions:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        daily_quota:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        quota_used:
+          type: integer
+        quota_reset_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        extra_config:
+          type: string
+          description: JSON 编码字符串。
+        enabled:
+          type: boolean
+        source:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - config_type
+      - name
+      - provider
+      - api_key
+      - api_url
+      - model
+      - enabled
+      - created_at
+      - updated_at
+    MemoryType:
+      type: string
+      enum:
+      - language
+      - answer_length
+      - answer_style
+      - output_format
+      - generation_style
+      - custom_instruction
+    PreferenceRequest:
+      type: object
+      properties:
+        content:
+          type: string
+          maxLength: 160
+      required:
+      - content
+    Preference:
+      type: object
+      properties:
+        type:
+          $ref: '#/components/schemas/MemoryType'
+        content:
+          type: string
+          maxLength: 160
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - type
+      - content
+      - updated_at
+    YoudaoBindRequest:
+      type: object
+      properties:
+        api_key:
+          type: string
+      required:
+      - api_key
+    BindingStatus:
+      oneOf:
+      - type: object
+        properties:
+          bound:
+            type: boolean
+            enum:
+            - false
+          user_id:
+            type: integer
+            minimum: 0
+          debug:
+            type: string
+        required:
+        - bound
+        - user_id
+        - debug
+      - type: object
+        properties:
+          bound:
+            type: boolean
+          status:
+            type: string
+          user_id:
+            type: integer
+            minimum: 0
+          has_key:
+            type: boolean
+        required:
+        - bound
+        - status
+        - user_id
+        - has_key
+    NoteItem:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - file
+          - dir
+        parentId:
+          type: string
+      required:
+      - id
+      - name
+      - type
+    YoudaoImportRequest:
+      type: object
+      properties:
+        file_id:
+          type: string
+        notebook_id:
+          type: integer
+          minimum: 0
+      required:
+      - file_id
+      - notebook_id
+    YoudaoBatchImportRequest:
+      type: object
+      properties:
+        file_ids:
+          type: array
+          items:
+            type: string
+          minItems: 1
+        notebook_id:
+          type: integer
+          minimum: 0
+        file_names:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - file_ids
+      - notebook_id
+    YoudaoBatchImportResponse:
+      type: object
+      properties:
+        task_id:
+          type: string
+        source_ids:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+      required:
+      - task_id
+      - source_ids
+    AdminUserStatusRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
+    AddConfigRequest:
+      type: object
+      properties:
+        config_key:
+          type: string
+          minLength: 1
+        config_value:
+          description: 非空 JSON 值。
+        description:
+          type: string
+      required:
+      - config_key
+      - config_value
+    UpdateConfigRequest:
+      type: object
+      properties:
+        config_value:
+          description: 非空 JSON 值。
+        enabled:
+          type: boolean
+      required:
+      - config_value
+    SysConfig:
+      type: object
+      properties:
+        id:
+          type: integer
+          minimum: 0
+        config_group:
+          type: string
+        config_key:
+          type: string
+        config_value:
+          type: string
+          description: JSON 编码字符串。
+        enabled:
+          type: boolean
+        description:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - config_group
+      - config_key
+      - config_value
+      - enabled
+      - description
+      - created_at
+      - updated_at
+    ConfigStatusGroup:
+      type: object
+      properties:
+        group:
+          type: string
+        total:
+          type: integer
+          format: int64
+        enabled:
+          type: integer
+          format: int64
+        description:
+          type: string
+      required:
+      - group
+      - total
+      - enabled
+      - description
+    ConfigStatusResponse:
+      type: object
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConfigStatusGroup'
+      required:
+      - groups
+    FeedbackOverview:
+      type: object
+      properties:
+        total_count:
+          type: integer
+          format: int64
+        up_count:
+          type: integer
+          format: int64
+        down_count:
+          type: integer
+          format: int64
+        positive_ratio:
+          type: number
+        reason_counts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+      required:
+      - total_count
+      - up_count
+      - down_count
+      - positive_ratio
+      - reason_counts
+    AdminFeedbackItem:
+      type: object
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        rating:
+          type: string
+          enum:
+          - up
+          - down
+        reason:
+          type: string
+      required:
+      - created_at
+      - rating
+      - reason
+    ProviderInfo:
+      type: object
+      properties:
+        service_type:
+          type: string
+        provider:
+          type: string
+        display_name:
+          type: string
+        required_keys:
+          type: array
+          items:
+            type: string
+        optional_keys:
+          type: array
+          items:
+            type: string
+        implemented:
+          type: boolean
+        key_labels:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+      - service_type
+      - provider
+      - display_name
+      - required_keys
+      - optional_keys
+      - implemented
+    ProviderListResponse:
+      type: object
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderInfo'
+      required:
+      - providers
+    ActiveProvider:
+      type: object
+      properties:
+        source:
+          type: string
+          enum:
+          - user
+          - system
+          - none
+        provider:
+          type: string
+        display_name:
+          type: string
+      required:
+      - source
+      - provider
+      - display_name

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Research Desk 变体：仅 .rd 容器内的共享组件生效，ProfilePage 保持旧版。 */
+@custom-variant rd (&:where(.rd, .rd *));
+
 /* ============================================
    YoudaoNoteLM - Theme System
    Dark (default) + Light via data-theme="light"
@@ -39,6 +42,35 @@
   --font-sans: 'Noto Sans SC', 'Space Grotesk', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
   --font-display: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+
+  /* Research Desk tokens (additive). 三层表面：画布 canvas / 纸面 sheet / 轨道 rail。
+     只新增 --color-rd-* 与 --rd-*，旧 --color-* 保持不变。
+     Dark 为默认；浅色在 [data-theme="light"] 覆盖。 */
+  --color-rd-canvas: #0e1117;
+  --color-rd-sheet: #151a23;
+  --color-rd-rail: #111720;
+  --color-rd-hover: #1d2634;
+  --color-rd-ink: #e8edf5;
+  --color-rd-ink-2: #b4becd;
+  --color-rd-muted: #8592a6;
+  --color-rd-line: #293241;
+  --color-rd-line-strong: #3b475a;
+  --color-rd-blue: #8ab4f8;
+  --color-rd-blue-dark: #aecbfa;
+  --color-rd-blue-soft: #1b2a44;
+  --color-rd-teal: #6fd3c7;
+  --color-rd-teal-soft: #17332f;
+  --color-rd-success: #81c995;
+  --color-rd-success-soft: #1d3527;
+  --color-rd-danger: #f28b82;
+  --color-rd-danger-soft: #3e1f1c;
+  --color-rd-warning: #f5cb85;
+  --color-rd-warning-soft: #382f22;
+
+  --rd-radius-control: 10px;
+  --rd-radius-card: 16px;
+  --rd-radius-sheet: 20px;
+  --rd-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 30px rgba(0, 0, 0, 0.18);
 }
 
 /* Light theme overrides */
@@ -71,6 +103,30 @@
   --color-warning: #f9ab00;
   --color-error: #d93025;
   --color-info: #1a73e8;
+
+  /* Research Desk · light */
+  --color-rd-canvas: #f4f6fa;
+  --color-rd-sheet: #ffffff;
+  --color-rd-rail: #eef2f8;
+  --color-rd-hover: #e9eef6;
+  --color-rd-ink: #131722;
+  --color-rd-ink-2: #4b5566;
+  --color-rd-muted: #788396;
+  --color-rd-line: #dfe4ec;
+  --color-rd-line-strong: #c9d2df;
+  --color-rd-blue: #1a73e8;
+  --color-rd-blue-dark: #1557b0;
+  --color-rd-blue-soft: #e8f0fe;
+  --color-rd-teal: #00897b;
+  --color-rd-teal-soft: #e6f4f1;
+  --color-rd-success: #188038;
+  --color-rd-success-soft: #e6f4ea;
+  --color-rd-danger: #c5221f;
+  --color-rd-danger-soft: #fce8e6;
+  --color-rd-warning: #b06000;
+  --color-rd-warning-soft: #fff4d6;
+
+  --rd-shadow: 0 1px 2px rgba(19, 23, 34, 0.05), 0 8px 24px rgba(19, 23, 34, 0.05);
 }
 
 * {
@@ -357,4 +413,91 @@ textarea:focus-visible {
   padding-left: 0.75em;
   margin-top: 0.5em;
   margin-bottom: 0.5em;
+}
+
+/* ============================================
+   Research Desk · shared surface utilities
+   与 v2 演示对齐：仅位移 / 透明度 / 颜色动画，150–200ms ease-out
+   ============================================ */
+
+.rd-surface {
+  background: var(--color-rd-sheet);
+  border: 1px solid var(--color-rd-line);
+  border-radius: var(--rd-radius-card);
+}
+
+.rd-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-rd-blue);
+}
+
+/* 折角书签 */
+.rd-fold {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  background: linear-gradient(225deg, var(--color-rd-canvas) 49%, color-mix(in srgb, var(--rd-spine, var(--color-rd-blue)) 22%, var(--color-rd-sheet)) 50%);
+  border-bottom-left-radius: 7px;
+  box-shadow: -1px 1px 2px rgba(19, 23, 34, 0.06);
+}
+.rd-fold::after {
+  content: '';
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--rd-spine, var(--color-rd-blue));
+}
+
+/* 书脊 */
+.rd-spine::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 16px;
+  bottom: 16px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--rd-spine, var(--color-rd-blue));
+  opacity: 0.85;
+}
+
+/* 骨架屏微光 */
+.rd-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-rd-hover) 25%,
+    color-mix(in srgb, var(--color-rd-hover) 55%, var(--color-rd-sheet)) 37%,
+    var(--color-rd-hover) 63%
+  );
+  background-size: 400% 100%;
+  animation: rd-shimmer 1.4s ease infinite;
+  border-radius: 8px;
+}
+
+@keyframes rd-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+
+/* 品牌蓝焦点光环（Composer 等） */
+.rd-focus-ring {
+  transition: border-color 0.18s ease-out, box-shadow 0.18s ease-out;
+}
+.rd-focus-ring:focus-within {
+  border-color: var(--color-rd-blue);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-rd-blue) 12%, transparent), var(--rd-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-skeleton {
+    animation: none;
+  }
 }

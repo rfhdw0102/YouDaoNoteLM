@@ -51,15 +51,17 @@ export default function Modal({ open, onClose, title, children, className, size 
               size === 'sm' && 'w-[400px]',
               size === 'md' && 'w-[520px]',
               size === 'lg' && 'w-[700px]',
+              // Research Desk overrides (scoped by .rd)
+              'rd:rounded-[18px] rd:border-rd-line rd:bg-rd-sheet',
               className
             )}
           >
             {title && (
-              <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-                <h3 className="text-lg font-semibold text-text-primary">{title}</h3>
+              <div className="flex items-center justify-between px-6 py-4 border-b border-border rd:border-rd-line">
+                <h3 className="text-lg font-semibold text-text-primary rd:text-base rd:text-rd-ink">{title}</h3>
                 <button
                   onClick={onClose}
-                  className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer rd:text-rd-muted rd:hover:text-rd-ink rd:hover:bg-rd-hover"
                 >
                   <X size={18} />
                 </button>

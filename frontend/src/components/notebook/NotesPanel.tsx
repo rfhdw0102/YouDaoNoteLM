@@ -1,21 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   FileText, Map, HelpCircle, Presentation, Search,
-  MoreHorizontal, Trash2, Edit3, Download, ArrowLeft,
-  Copy, Eye, Code, BookOpen, Loader2, X, AlertCircle, Globe, ShieldOff
+  Trash2, Edit3, Download, ArrowLeft,
+  Copy, Eye, Code, BookOpen, Loader2, X, AlertCircle, Globe, ShieldOff,
+  SlidersHorizontal, ChevronDown, Sparkles
 } from 'lucide-react';
 import { useNotebookStore } from '../../stores/useNotebookStore';
 import { cn } from '../../utils/cn';
-import { formatDate } from '../../utils/format';
 import type { Note, NoteType } from '../../types';
 import { exportGenerationFile, downloadBlob } from '../../api/generation';
 import MindmapViewer from './MindmapViewer';
 import QuizCard from './QuizCard';
 import PPTViewer from './PPTViewer';
 import Button from '../ui/Button';
+import StudioTaskCard from './StudioTaskCard';
+import StudioResultCard from './StudioResultCard';
 
 const typeIcons: Record<NoteType, typeof FileText> = {
   note: FileText,
@@ -38,6 +40,14 @@ const typeColors: Record<NoteType, string> = {
   ppt: 'bg-purple-500/10 text-purple-400',
 };
 
+/** Studio 分段 Tab：[类型, Tab 文案, 生成按钮文案, 空态前两字, 图标] */
+const STUDIO_TABS: [NoteType, string, string, string, typeof FileText][] = [
+  ['note', '笔记', '生成笔记', '笔记', FileText],
+  ['mindmap', '导图', '生成导图', '导图', Map],
+  ['ppt', '演示', '生成演示', '演示', Presentation],
+  ['quiz', '测验', '生成测验', '测验', HelpCircle],
+];
+
 export default function NotesPanel() {
   const { currentNotebookId, getCurrentNotebook, deleteNote, renameNote, toggleNoteSource, generateNote, generationTasks, generationError, clearGenerationError, connectGenerationTasks, disconnectGenerationTasks, deleteGenerationTask } = useNotebookStore();
   const notebook = getCurrentNotebook();
@@ -52,6 +62,31 @@ export default function NotesPanel() {
   const [useWeb, setUseWeb] = useState(true);
   const [allowDegrade, setAllowDegrade] = useState(true);
   const [pptStyle, setPptStyle] = useState<string>('auto');
+  const [studioTab, setStudioTab] = useState<NoteType>('note');
+  const [showOptions, setShowOptions] = useState(false);
+  const optionsBtnRef = useRef<HTMLButtonElement>(null);
+  const optionsPopRef = useRef<HTMLDivElement>(null);
+
+  // 选项浮层：点外部 / Esc 关闭，Esc 把焦点还给「选项」按钮
+  useEffect(() => {
+    if (!showOptions) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (optionsPopRef.current?.contains(target) || optionsBtnRef.current?.contains(target)) return;
+      setShowOptions(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setShowOptions(false);
+      optionsBtnRef.current?.focus();
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showOptions]);
 
   useEffect(() => {
     if (!currentNotebookId) return;
@@ -62,8 +97,12 @@ export default function NotesPanel() {
   if (!notebook || !currentNotebookId) return null;
 
   const filteredNotes = notebook.notes.filter((n) =>
-    n.title.toLowerCase().includes(searchQuery.toLowerCase())
+    n.type === studioTab && n.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
+  const studioTasks = generationTasks
+    .filter((task) => task.notebookId === currentNotebookId)
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    .slice(0, 4);
   const activeGenerationTasks = generationTasks
     .filter((task) => task.notebookId === currentNotebookId && (task.status === 'pending' || task.status === 'running'))
     .sort((a, b) => {
@@ -154,34 +193,35 @@ export default function NotesPanel() {
   const getActiveTaskForType = (type: NoteType) =>
     activeGenerationTasks.find((task) => task.type === type);
 
-  const getGenerationButtonLabel = (type: NoteType) => {
-    const task = getActiveTaskForType(type);
-    if (task?.status === 'pending') return '排队中';
-    if (task?.status === 'running') return '执行中';
-    return null;
-  };
+  const activeTabTask = getActiveTaskForType(studioTab);
+  const activeTabMeta = STUDIO_TABS.find(([type]) => type === studioTab) ?? STUDIO_TABS[0];
+  const generateLabel = activeTabTask?.status === 'pending'
+    ? '排队中'
+    : activeTabTask?.status === 'running'
+      ? '执行中'
+      : activeTabMeta[2];
 
   // ---- Note Viewer ----
   if (selectedNote) {
     return (
-      <div className="h-full flex flex-col">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <button onClick={() => setSelectedNote(null)} className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer">
+      <div className="h-full flex flex-col bg-rd-sheet">
+        <div className="flex items-center justify-between px-3 py-2.5 border-b border-rd-line flex-shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <button onClick={() => setSelectedNote(null)} className="p-1 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer flex-shrink-0">
               <ArrowLeft size={16} />
             </button>
             <div className={cn('p-1.5 rounded-md', typeColors[selectedNote.type])}>
               {(() => { const Icon = typeIcons[selectedNote.type]; return <Icon size={13} />; })()}
             </div>
-            <span className="text-sm font-medium text-text-primary truncate max-w-[200px]">{selectedNote.title}</span>
+            <span className="text-sm font-medium text-rd-ink truncate max-w-[200px]">{selectedNote.title}</span>
           </div>
           <div className="flex items-center gap-1">
             {(selectedNote.type === 'mindmap' || selectedNote.type === 'note') && (
-              <div className="flex items-center bg-bg-tertiary rounded-md p-0.5 mr-1">
-                <button onClick={() => setViewMode('visual')} className={cn('px-2 py-1 rounded text-xs transition-colors cursor-pointer', viewMode === 'visual' ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary')}>
+              <div className="flex items-center bg-rd-canvas rounded-md p-0.5 mr-1">
+                <button onClick={() => setViewMode('visual')} className={cn('px-2 py-1 rounded text-xs transition-colors cursor-pointer', viewMode === 'visual' ? 'bg-rd-blue text-white' : 'text-rd-muted hover:text-rd-ink')}>
                   <Eye size={11} className="inline mr-1" />可视化
                 </button>
-                <button onClick={() => setViewMode('source')} className={cn('px-2 py-1 rounded text-xs transition-colors cursor-pointer', viewMode === 'source' ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary')}>
+                <button onClick={() => setViewMode('source')} className={cn('px-2 py-1 rounded text-xs transition-colors cursor-pointer', viewMode === 'source' ? 'bg-rd-blue text-white' : 'text-rd-muted hover:text-rd-ink')}>
                   <Code size={11} className="inline mr-1" />源码
                 </button>
               </div>
@@ -197,7 +237,7 @@ export default function NotesPanel() {
           {selectedNote.type === 'ppt' && <PPTViewer content={selectedNote.content} />}
           {selectedNote.type === 'note' && viewMode === 'visual' && (
             <div className="p-6">
-              <div className="bg-bg-card rounded-xl border border-border-light p-6 prose prose-sm max-w-none">
+              <div className="bg-rd-sheet rounded-xl border border-rd-line p-6 prose prose-sm max-w-none">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{selectedNote.content}</ReactMarkdown>
               </div>
             </div>
@@ -206,8 +246,8 @@ export default function NotesPanel() {
             const showSource = selectedNote.type !== 'ppt' && selectedNote.type !== 'quiz' && viewMode === 'source';
             return showSource ? (
               <div className="p-6">
-                <div className="bg-bg-card rounded-xl border border-border-light p-6">
-                  <pre className="whitespace-pre-wrap text-sm text-text-secondary leading-relaxed font-[family-name:var(--font-mono)]">{selectedNote.content}</pre>
+                <div className="bg-rd-sheet rounded-xl border border-rd-line p-6">
+                  <pre className="whitespace-pre-wrap text-sm text-rd-ink-2 leading-relaxed font-[family-name:var(--font-mono)]">{selectedNote.content}</pre>
                 </div>
               </div>
             ) : null;
@@ -217,280 +257,307 @@ export default function NotesPanel() {
     );
   }
 
-  // ---- Main: Generation buttons + Notes list ----
+  // ---- Main: Studio 生成坞（52px 头部 + 分段 Tab + 单生成按钮/选项浮层 + 常驻搜索 + 结果列表） ----
   return (
-    <div className="h-full flex flex-col">
-      {/* Generation buttons - top section */}
-      <div className="px-4 pt-4 pb-3 border-b border-border flex-shrink-0">
-        <p className="text-xs text-text-muted mb-2.5 font-medium">工作台</p>
+    <div className="rd h-full flex flex-col bg-rd-rail text-rd-ink">
+      {/* Studio header（52px，与左/中栏对齐） */}
+      <div className="h-[52px] flex items-center px-4 flex-shrink-0 bg-rd-rail">
+        <div className="flex items-center gap-2">
+          <h3 className="text-[11.5px] font-semibold tracking-[0.06em] text-rd-muted uppercase">Studio</h3>
+          <span className="text-[10.5px] text-rd-muted pl-2 border-l border-rd-line">生成坞</span>
+        </div>
+      </div>
 
-        {/* 错误提示 */}
+      {/* 4 类分段 Tab：只切换类型与生成按钮文案，四类生成能力都保留 */}
+      <div role="tablist" aria-label="生成类型" className="mx-3 mt-3 mb-3 flex gap-0.5 p-[3px] bg-rd-sheet border border-rd-line rounded-[10px] flex-shrink-0">
+        {STUDIO_TABS.map(([type, label, , , Icon]) => (
+          <button
+            key={type}
+            type="button"
+            role="tab"
+            aria-selected={studioTab === type}
+            onClick={() => setStudioTab(type)}
+            className={cn(
+              'flex-1 h-[30px] rounded-[7px] text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-colors',
+              studioTab === type
+                ? 'bg-rd-blue-soft text-rd-blue font-semibold'
+                : 'text-rd-muted hover:text-rd-ink'
+            )}
+          >
+            <Icon size={13} /> {label}
+          </button>
+        ))}
+      </div>
+
+      {/* 操作行：单个生成按钮 + 选项浮层 */}
+      <div className="px-3 pb-2.5 flex items-center gap-2 flex-shrink-0 relative">
+        <button
+          type="button"
+          onClick={() => handleGenerate(studioTab)}
+          disabled={Boolean(activeTabTask)}
+          className={cn(
+            'flex-1 h-9 rounded-[10px] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-default',
+            activeTabTask
+              ? 'bg-rd-blue-soft text-rd-blue'
+              : 'bg-rd-blue text-white hover:bg-rd-blue-dark'
+          )}
+        >
+          {activeTabTask ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+          {generateLabel}
+        </button>
+        <button
+          ref={optionsBtnRef}
+          type="button"
+          onClick={() => setShowOptions((v) => !v)}
+          aria-expanded={showOptions}
+          aria-haspopup="dialog"
+          className={cn(
+            'h-9 px-2.5 rounded-[10px] border text-[11.5px] flex items-center gap-1.5 transition-colors cursor-pointer',
+            showOptions
+              ? 'bg-rd-blue-soft border-rd-blue/30 text-rd-blue'
+              : 'bg-rd-sheet border-rd-line text-rd-ink-2 hover:border-rd-blue/30 hover:text-rd-blue'
+          )}
+        >
+          <SlidersHorizontal size={13} />
+          选项
+          <ChevronDown size={11} className={cn('transition-transform', showOptions && 'rotate-180')} />
+        </button>
+
         <AnimatePresence>
-          {generationError && (
+          {showOptions && (
             <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden"
+              ref={optionsPopRef}
+              role="dialog"
+              aria-label="生成选项"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              className="absolute right-3 top-full -mt-1.5 w-[270px] bg-rd-sheet border border-rd-line rounded-[14px] shadow-[0_16px_40px_rgba(19,23,34,0.18)] p-3 z-30"
             >
-              <div className="mb-2.5 flex items-start gap-2 rounded-lg border border-error/25 bg-error/8 px-3 py-2 text-xs text-error">
-                <AlertCircle size={14} className="flex-shrink-0 mt-px" />
-                <span className="flex-1 leading-relaxed">{generationError}</span>
+              <label htmlFor="studio-gen-prompt" className="block text-[10.5px] text-rd-muted mb-1">自定义提示词</label>
+              <div className="relative">
+                <input
+                  id="studio-gen-prompt"
+                  type="text"
+                  value={genPrompt}
+                  onChange={(e) => setGenPrompt(e.target.value)}
+                  placeholder="如「聚焦第三章核心概念」"
+                  className="w-full h-[30px] px-2 pr-7 rounded-lg border border-rd-line bg-rd-canvas text-[11px] text-rd-ink placeholder:text-rd-muted outline-none focus:border-rd-blue"
+                />
+                {genPrompt && (
+                  <button
+                    type="button"
+                    onClick={() => setGenPrompt('')}
+                    aria-label="清空提示词"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-rd-muted hover:text-rd-ink cursor-pointer"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+
+              <label htmlFor="studio-ppt-style" className="block text-[10.5px] text-rd-muted mt-2.5 mb-1">PPT 风格</label>
+              <select
+                id="studio-ppt-style"
+                value={pptStyle}
+                onChange={(e) => setPptStyle(e.target.value)}
+                className="w-full h-[30px] px-2 rounded-lg border border-rd-line bg-rd-canvas text-[11px] text-rd-ink outline-none focus:border-rd-blue"
+              >
+                <option value="auto">自动</option>
+                <option value="minimal">简约商务</option>
+                <option value="academic">学术清新</option>
+                <option value="tech">科技深色</option>
+                <option value="warm">暖色叙事</option>
+              </select>
+
+              <div className="mt-1.5 flex items-center justify-between gap-2 py-1.5 text-[11.5px] text-rd-ink-2">
+                <span className="flex items-center gap-1.5"><Globe size={12} className="text-rd-muted" /> 联网搜索</span>
                 <button
-                  onClick={clearGenerationError}
-                  className="flex-shrink-0 p-0.5 rounded hover:bg-error/15 transition-colors cursor-pointer text-error/60 hover:text-error"
+                  type="button"
+                  role="switch"
+                  aria-checked={useWeb}
+                  aria-label="联网搜索"
+                  onClick={() => setUseWeb(!useWeb)}
+                  className={cn(
+                    'w-[34px] h-5 rounded-full relative flex-shrink-0 transition-colors cursor-pointer',
+                    useWeb ? 'bg-rd-blue' : 'bg-rd-line-strong'
+                  )}
                 >
-                  <X size={12} />
+                  <span className={cn(
+                    'absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-all',
+                    useWeb ? 'right-0.5' : 'left-0.5'
+                  )} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 py-1.5 text-[11.5px] text-rd-ink-2">
+                <span className="flex items-center gap-1.5"><ShieldOff size={12} className="text-rd-muted" /> 允许降级</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowDegrade}
+                  aria-label="允许降级"
+                  onClick={() => setAllowDegrade(!allowDegrade)}
+                  className={cn(
+                    'w-[34px] h-5 rounded-full relative flex-shrink-0 transition-colors cursor-pointer',
+                    allowDegrade ? 'bg-rd-blue' : 'bg-rd-line-strong'
+                  )}
+                >
+                  <span className={cn(
+                    'absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-all',
+                    allowDegrade ? 'right-0.5' : 'left-0.5'
+                  )} />
                 </button>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
+      </div>
 
-        <div className="grid grid-cols-4 gap-2">
-          {[
-            { icon: Map, label: '思维导图', type: 'mindmap' as NoteType, color: 'from-teal to-emerald-400' },
-            { icon: Presentation, label: 'PPT', type: 'ppt' as NoteType, color: 'from-purple-500 to-pink-400' },
-            { icon: HelpCircle, label: '测验', type: 'quiz' as NoteType, color: 'from-orange-400 to-amber-400' },
-            { icon: FileText, label: '笔记', type: 'note' as NoteType, color: 'from-blue-400 to-cyan-400' },
-          ].map(({ icon: Icon, label, type, color }) => {
-            const activeTask = getActiveTaskForType(type);
-            const taskLabel = getGenerationButtonLabel(type);
-            return (
-              <button
-                key={type}
-                onClick={() => handleGenerate(type)}
-                className={cn(
-                  'flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all group cursor-pointer',
-                  activeTask
-                    ? 'border-accent/40 bg-accent/10'
-                    : 'border-border-light hover:border-accent/40 hover:bg-accent/5'
-                )}
-              >
-                <div className={cn('w-9 h-9 rounded-lg bg-gradient-to-br flex items-center justify-center', color)}>
-                  {activeTask ? <Loader2 size={16} className="text-white animate-spin" /> : <Icon size={16} className="text-white" />}
-                </div>
-                <span className={cn(
-                  'text-xs transition-colors',
-                  activeTask ? 'text-accent font-medium' : 'text-text-secondary group-hover:text-text-primary'
-                )}>
-                  {label}
-                </span>
-                {taskLabel && (
-                  <span className="text-xs text-accent font-medium transition-colors">
-                    {taskLabel}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+      {/* 常驻紧凑搜索框（30px）：任何状态都可用，只过滤当前 Tab 的笔记 */}
+      <div className="px-3 pb-2.5 flex-shrink-0">
+        <div className="relative">
+          <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-rd-muted" />
+          <input
+            type="text"
+            placeholder="搜索笔记…"
+            aria-label="搜索笔记"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full h-[30px] pl-8 pr-8 rounded-lg bg-rd-canvas border border-rd-line text-[11px] text-rd-ink placeholder:text-rd-muted focus:border-rd-blue focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="清空搜索"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-rd-muted hover:text-rd-ink cursor-pointer"
+            >
+              <X size={11} />
+            </button>
+          )}
         </div>
+      </div>
 
-        {/* 自定义提示词 + 选项开关 */}
-        <div className="mt-2.5 space-y-2">
-          <div className="relative">
-            <input
-              type="text"
-              value={genPrompt}
-              onChange={(e) => setGenPrompt(e.target.value)}
-              placeholder={'输入自定义提示词，如「聚焦第三章核心概念」...'}
-              className={cn(
-                'w-full h-8 px-3 pr-8 rounded-lg border text-xs outline-none transition-colors',
-                'bg-bg-secondary border-border text-text-primary placeholder:text-text-muted',
-                'focus:border-accent/50 focus:bg-bg-card'
-              )}
-            />
-            {genPrompt && (
+      {/* 错误提示（原位，不丢已输入的选项） */}
+      <AnimatePresence>
+        {generationError && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden flex-shrink-0"
+          >
+            <div className="mx-3 mb-2.5 flex items-start gap-2 rounded-lg border border-rd-danger/25 bg-rd-danger-soft px-3 py-2 text-xs text-rd-danger">
+              <AlertCircle size={14} className="flex-shrink-0 mt-px" />
+              <span className="flex-1 leading-relaxed">{generationError}</span>
               <button
-                onClick={() => setGenPrompt('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-text-muted hover:text-text-primary cursor-pointer"
+                onClick={clearGenerationError}
+                aria-label="关闭错误提示"
+                className="flex-shrink-0 p-0.5 rounded hover:bg-rd-danger/15 transition-colors cursor-pointer text-rd-danger/60 hover:text-rd-danger"
               >
                 <X size={12} />
               </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <select
-              value={pptStyle}
-              onChange={(e) => setPptStyle(e.target.value)}
-              title="PPT 风格"
-              className={cn(
-                'h-7 px-2 rounded-md text-[11px] border outline-none transition-all',
-                'bg-bg-tertiary border-border text-text-secondary focus:border-accent/40'
-              )}
-            >
-              <option value="auto">PPT风格：自动</option>
-              <option value="minimal">简约商务</option>
-              <option value="academic">学术清新</option>
-              <option value="tech">科技深色</option>
-              <option value="warm">暖色叙事</option>
-            </select>
-            <button
-              onClick={() => setUseWeb(!useWeb)}
-              className={cn(
-                'flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] border transition-all',
-                useWeb
-                  ? 'bg-accent/10 border-accent/30 text-accent'
-                  : 'bg-bg-tertiary border-border text-text-muted',
-                'cursor-pointer hover:border-accent/30'
-              )}
-            >
-              <Globe size={11} />
-              联网搜索
-            </button>
-
-            <button
-              onClick={() => setAllowDegrade(!allowDegrade)}
-              className={cn(
-                'flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] border transition-all',
-                allowDegrade
-                  ? 'bg-accent/10 border-accent/30 text-accent'
-                  : 'bg-bg-tertiary border-border text-text-muted',
-                'cursor-pointer hover:border-accent/30'
-              )}
-            >
-              <ShieldOff size={11} />
-              允许降级
-            </button>
-          </div>
-        </div>
-
-        {activeGenerationTasks.length > 0 && (
-          <div className="mt-2.5 rounded-lg border border-border-light bg-bg-secondary/60 px-3 py-2">
-            <div className="mb-1.5 flex items-center justify-between text-[11px] text-text-muted">
-              <span>生成任务</span>
-              <span>{activeGenerationTasks.length} 个待处理</span>
             </div>
-            <div className="space-y-1">
-              {activeGenerationTasks.map((task, index) => (
-                <div key={task.taskId} className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {task.status === 'running' ? (
-                      <Loader2 size={12} className="text-accent animate-spin flex-shrink-0" />
-                    ) : (
-                      <span className="h-3 w-3 rounded-full border border-border flex-shrink-0" />
-                    )}
-                    <span className="truncate text-text-secondary">
-                      {index + 1}. {typeLabels[task.type]}
-                    </span>
-                  </div>
-                  <span className={cn(
-                    'flex-shrink-0 text-[11px]',
-                    task.status === 'running' ? 'text-accent' : 'text-text-muted'
-                  )}>
-                    {task.status === 'running' ? '执行中' : '排队中'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void deleteGenerationTask(task.taskId)}
-                    className="flex-shrink-0 rounded p-0.5 text-text-muted transition-colors hover:bg-bg-hover hover:text-red-400 cursor-pointer"
-                    title="删除任务"
-                    aria-label="删除任务"
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
+          </motion.div>
         )}
-      </div>
+      </AnimatePresence>
 
-      {/* Search */}
-      <div className="px-3 py-2 border-b border-border flex-shrink-0">
-        <div className="relative">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
-          <input
-            type="text"
-            placeholder="搜索笔记..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-7 pl-8 pr-3 rounded-md bg-bg-tertiary border border-border text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-          />
+      {/* 生成任务（五态 + 进度：排队 / 执行中，失败与取消在任务卡内重试） */}
+      {studioTasks.filter((task) => task.status !== 'completed').length > 0 && (
+        <div className="px-3 pb-2.5 flex-shrink-0 space-y-1.5">
+          <div className="flex items-center justify-between text-[10.5px] text-rd-muted">
+            <span>生成任务</span>
+            <span>{studioTasks.filter((t) => t.status === 'pending' || t.status === 'running').length} 个进行中</span>
+          </div>
+          {studioTasks.filter((task) => task.status !== 'completed').map((task, index) => (
+            <StudioTaskCard
+              key={task.taskId}
+              title={typeLabels[task.type]}
+              state={task.status}
+              stage={task.status === 'pending' ? '排队等待中…' : task.status === 'running' ? '正在整理资料与生成内容…' : undefined}
+              error={task.error}
+              index={index + 1}
+              onCancel={() => void deleteGenerationTask(task.taskId)}
+              onRetry={() => handleGenerate(task.type)}
+            />
+          ))}
         </div>
+      )}
+
+      {/* 最近生成 + 数量（显示当前 Tab 的笔记数） */}
+      <div className="h-9 flex items-center justify-between px-4 border-t border-rd-line text-[11px] text-rd-muted font-medium flex-shrink-0">
+        <span>最近生成</span>
+        <span className="font-mono text-[10px] text-rd-muted bg-rd-hover rounded-full px-1.5 py-px">{filteredNotes.length}</span>
       </div>
 
-      {/* Notes list */}
-      <div className="flex-1 overflow-y-auto py-1">
+      {/* Notes / results list */}
+      <div className="flex-1 overflow-y-auto px-2 py-1">
         <AnimatePresence mode="popLayout">
           {filteredNotes.map((note) => {
             const Icon = typeIcons[note.type];
             return (
-              <motion.div
+              <StudioResultCard
                 key={note.id}
-                layout
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 10 }}
-                className="group relative mx-1.5 mb-1"
-              >
-                <div
-                  className="flex items-start gap-2.5 p-3 rounded-lg cursor-pointer transition-all hover:bg-bg-hover border border-transparent hover:border-border-light"
-                  onClick={() => setSelectedNote(note)}
-                >
-                  <div className={cn('p-1.5 rounded-md flex-shrink-0 mt-0.5', typeColors[note.type])}>
-                    <Icon size={14} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    {editingId === note.id ? (
-                      <input
-                        autoFocus
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        onBlur={handleFinishRename}
-                        onKeyDown={(e) => { if (e.key === 'Enter') handleFinishRename(); }}
-                        className="w-full bg-transparent text-xs outline-none border-b border-accent"
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    ) : (
-                      <p className="text-xs font-medium text-text-primary truncate">{note.title}</p>
-                    )}
-                    <div className="flex items-center gap-2 mt-1">
-                      <span className="text-[10px] text-accent bg-accent-glow px-1.5 py-0.5 rounded-full">{typeLabels[note.type]}</span>
-                      <span className="text-[10px] text-text-muted">{formatDate(note.updatedAt)}</span>
-                      {note.isSource && <span className="text-[10px] text-teal bg-teal-glow px-1.5 py-0.5 rounded-full">已设为来源</span>}
-                    </div>
-                  </div>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setContextMenuId(contextMenuId === note.id ? null : note.id); }}
-                    className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-bg-active transition-all cursor-pointer"
-                  >
-                    <MoreHorizontal size={13} />
-                  </button>
-
-                  {contextMenuId === note.id && (
-                    <>
-                      <div className="fixed inset-0 z-40" onClick={() => setContextMenuId(null)} />
-                      <div className="absolute right-0 top-full mt-1 w-40 bg-bg-card border border-border-light rounded-lg shadow-xl z-50 py-1">
-                        <button onClick={(e) => { e.stopPropagation(); handleStartRename(note.id, note.title); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-text-secondary hover:bg-bg-hover cursor-pointer">
-                          <Edit3 size={11} /> 重命名
+                title={note.title}
+                type={note.type}
+                icon={Icon}
+                updatedAt={note.updatedAt}
+                isSource={note.isSource}
+                onOpen={() => setSelectedNote(note)}
+                onExport={() => void handleDownload(note)}
+                editing={editingId === note.id}
+                editValue={editTitle}
+                onEditChange={setEditTitle}
+                onEditFinish={handleFinishRename}
+                onMenu={(e) => { e.stopPropagation(); setContextMenuId(contextMenuId === note.id ? null : note.id); }}
+                menu={contextMenuId === note.id ? (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setContextMenuId(null)} />
+                    <div className="absolute right-2 top-full mt-1 w-40 bg-rd-sheet border border-rd-line rounded-[10px] shadow-[var(--rd-shadow)] z-50 py-1">
+                      <button onClick={(e) => { e.stopPropagation(); handleStartRename(note.id, note.title); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rd-ink-2 hover:bg-rd-hover cursor-pointer">
+                        <Edit3 size={11} /> 重命名
+                      </button>
+                      <button onClick={(e) => { e.stopPropagation(); toggleNoteSource(currentNotebookId, note.id); setContextMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rd-ink-2 hover:bg-rd-hover cursor-pointer">
+                        <BookOpen size={11} /> {note.isSource ? '取消来源' : '设为来源'}
+                      </button>
+                      <button onClick={(e) => { e.stopPropagation(); handleDownload(note); setContextMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rd-ink-2 hover:bg-rd-hover cursor-pointer">
+                        <Download size={11} /> {note.type === 'ppt' ? '下载 .pptx' : '下载 .md'}
+                      </button>
+                      <div className="border-t border-rd-line mt-1 pt-1">
+                        <button onClick={(e) => { e.stopPropagation(); deleteNote(currentNotebookId, note.id); setContextMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rd-danger hover:bg-rd-danger-soft cursor-pointer">
+                          <Trash2 size={11} /> 删除
                         </button>
-                        <button onClick={(e) => { e.stopPropagation(); toggleNoteSource(currentNotebookId, note.id); setContextMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-text-secondary hover:bg-bg-hover cursor-pointer">
-                          <BookOpen size={11} /> {note.isSource ? '取消来源' : '设为来源'}
-                        </button>
-                        <button onClick={(e) => { e.stopPropagation(); handleDownload(note); setContextMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-text-secondary hover:bg-bg-hover cursor-pointer">
-                          <Download size={11} /> {note.type === 'ppt' ? '下载 .pptx' : '下载 .md'}
-                        </button>
-                        <div className="border-t border-border mt-1 pt-1">
-                          <button onClick={(e) => { e.stopPropagation(); deleteNote(currentNotebookId, note.id); setContextMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-error hover:bg-error/5 cursor-pointer">
-                            <Trash2 size={11} /> 删除
-                          </button>
-                        </div>
                       </div>
-                    </>
-                  )}
-                </div>
-              </motion.div>
+                    </div>
+                  </>
+                ) : null}
+              />
             );
           })}
         </AnimatePresence>
 
         {filteredNotes.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-12 text-text-muted">
-            <FileText size={32} className="mb-3 opacity-30" />
-            <p className="text-xs">暂无笔记</p>
-            <p className="text-xs mt-1">点击上方按钮生成</p>
+          <div className="flex flex-col items-center justify-center py-12 px-4 text-center text-rd-muted">
+            <FileText size={30} className="mb-2.5 opacity-30" />
+            {searchQuery.trim() ? (
+              <>
+                <p className="text-[12.5px] font-semibold text-rd-ink-2">没有匹配的{activeTabMeta[3]}</p>
+                <p className="text-[11px] mt-1 leading-[1.7]">试试换个关键词。</p>
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="mt-2.5 text-[11.5px] font-medium text-rd-blue hover:underline cursor-pointer"
+                >
+                  清除搜索
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-[12.5px] font-semibold text-rd-ink-2">还没有{activeTabMeta[3]}</p>
+                <p className="text-[11px] mt-1 leading-[1.7]">选好类型后点「{activeTabMeta[2]}」。</p>
+              </>
+            )}
           </div>
         )}
       </div>

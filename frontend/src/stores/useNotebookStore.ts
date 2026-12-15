@@ -10,6 +10,11 @@ import * as chatApi from '../api/chat';
 import * as generationApi from '../api/generation';
 import { getErrorMessage, getChatErrorMessage } from '../utils/error';
 import { materializeCompletedGenerationTask, taskIdFromGeneratedNoteId } from './generationTaskHelpers';
+import {
+  normalizeConversationTitle,
+  isDefaultConversationTitle,
+  deriveConversationTitle,
+} from './conversationTitle';
 
 // Store the abort controller for the current streaming request
 let currentStreamAbortController: AbortController | null = null;
@@ -1011,7 +1016,7 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
       if (res.code === 0) {
         const conversations: Conversation[] = res.data.map((conv) => ({
           id: String(conv.id),
-          title: conv.title,
+          title: normalizeConversationTitle(conv.title),
           notebookId: String(conv.notebook_id),
           messages: [],
           createdAt: conv.created_at,
@@ -1034,7 +1039,7 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
       if (res.code === 0) {
         const newConv: Conversation = {
           id: String(res.data.id),
-          title: title || '新对话',
+          title: normalizeConversationTitle(title),
           notebookId,
           messages: [],
           createdAt: new Date().toISOString(),
@@ -1199,6 +1204,49 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
     console.log('Adding assistant placeholder:', assistantMessageId, 'to conversation:', conversationId);
     get().addMessage(notebookId, conversationId, assistantMessage);
 
+    // 记录发送前的标题状态：仅当会话仍是默认标题且这是首条用户消息时，才考虑自动命名
+    const targetConvBefore = get()
+      .notebooks.find((n) => n.id === notebookId)
+      ?.conversations.find((c) => c.id === conversationId);
+    const shouldAutoTitle = !!targetConvBefore && isDefaultConversationTitle(targetConvBefore.title);
+    const hadPriorUserMessage = targetConvBefore?.messages.some((m) => m.role === 'user') ?? false;
+    let titleReceived = false;
+
+    // 后端未返回标题时的前端兜底：用首条用户消息生成标题并持久化
+    const applyFallbackTitle = () => {
+      if (titleReceived || !shouldAutoTitle || hadPriorUserMessage) return;
+      const state = get();
+      const conv = state.notebooks
+        .find((n) => n.id === notebookId)
+        ?.conversations.find((c) => c.id === conversationId);
+      if (!conv || !isDefaultConversationTitle(conv.title)) return;
+      const fallbackTitle = deriveConversationTitle(content);
+      if (isDefaultConversationTitle(fallbackTitle)) return;
+      titleReceived = true;
+      state.renameConversation(notebookId, conversationId, fallbackTitle).catch((err) => {
+        console.warn('[Title] 兜底标题持久化失败，仅更新本地状态:', err);
+      });
+    };
+
+    // 拦截 SSE 标题事件，避免后端返回空标题时把"新对话"覆盖为空
+    const handleTitleEvent = (rawTitle: string) => {
+      const normalized = normalizeConversationTitle(rawTitle, '');
+      if (!normalized) return;
+      titleReceived = true;
+      set((state) => ({
+        notebooks: state.notebooks.map((n) =>
+          n.id === notebookId
+            ? {
+                ...n,
+                conversations: n.conversations.map((c) =>
+                  c.id === conversationId ? { ...c, title: normalized } : c
+                ),
+              }
+            : n
+        ),
+      }));
+    };
+
     try {
       console.log('Sending message to conversation:', conversationId);
       const { response, abortController } = await chatApi.sendMessage(
@@ -1256,6 +1304,12 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
           }));
         } else {
           throw new Error(jsonData.message || '请求失败');
+        }
+        const jsonTitle = (jsonData.data.title ?? jsonData.data.conversation_title) as string | undefined;
+        if (jsonTitle) {
+          handleTitleEvent(jsonTitle);
+        } else {
+          applyFallbackTitle();
         }
         return;
       }
@@ -1322,22 +1376,13 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
         },
         onTitle: (title) => {
           console.log('Title received:', title);
-          // Update conversation title from SSE event
-          set((state) => ({
-            notebooks: state.notebooks.map((n) =>
-              n.id === notebookId
-                ? {
-                    ...n,
-                    conversations: n.conversations.map((c) =>
-                      c.id === conversationId ? { ...c, title } : c
-                    ),
-                  }
-                : n
-            ),
-          }));
+          // 更新会话标题（过滤空标题/异常引号）
+          handleTitleEvent(title);
         },
         onDone: (data) => {
           console.log('Stream completed, data:', data);
+          // SSE 已结束：后端未下发标题时走前端兜底
+          applyFallbackTitle();
           // 后端将引用附加到 EventDone 的 data 字段（原子发送，消除竞态）
           const doneReferences = Array.isArray(data)
             ? (data as chatApi.ReferenceData[]).map((ref) => ({
@@ -1497,6 +1542,8 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
       }, abortController);
     } catch (err) {
       console.error('Failed to send message:', err);
+      // 请求已发出（用户消息已被后端接收）但流失败时，仍尝试用首条消息兜底命名
+      applyFallbackTitle();
       set((state) => ({
         streamingConversationId: null,
         notebooks: state.notebooks.map((n) =>

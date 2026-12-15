@@ -1,38 +1,26 @@
 import { Outlet } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { BookOpen } from 'lucide-react';
+import AuthStory from '../components/auth/AuthStory';
 
+/**
+ * 登录 / 注册 / 找回密码的桌面端左右分栏：
+ * 左侧品牌叙事 + 资料卡证据预览；右侧表单。
+ * 仅做 1440 桌面；窗口收窄时仅收缩，不做移动端降级。
+ */
 export default function AuthLayout() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-bg-primary relative overflow-hidden">
-      {/* Background */}
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute top-1/4 -left-32 w-96 h-96 bg-accent/4 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 -right-32 w-96 h-96 bg-teal/4 rounded-full blur-3xl" />
-      </div>
-
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 w-full max-w-md mx-4"
-      >
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2.5 mb-2">
-            <BookOpen size={24} className="text-accent" />
-            <h1 className="text-2xl font-bold text-text-primary">
-              YoudaoNoteLM
-            </h1>
-          </div>
-          <p className="text-text-secondary text-sm">智能知识管理与学习助手</p>
-        </div>
-
-        {/* Card */}
-        <div className="bg-bg-secondary/80 backdrop-blur-xl rounded-2xl border border-border-light shadow-2xl shadow-black/20 p-8">
+    <div className="rd min-h-screen grid grid-cols-[1.05fr_0.95fr] bg-rd-sheet text-rd-ink">
+      <AuthStory />
+      <section className="grid place-items-center px-9 py-9">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-[350px]"
+        >
           <Outlet />
-        </div>
-      </motion.div>
+        </motion.div>
+      </section>
     </div>
   );
 }

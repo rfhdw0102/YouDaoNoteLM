@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Settings, Cpu, Search, Mic, Database, Plus, Trash2, Brain,
@@ -18,6 +18,9 @@ import type { ProviderInfo } from '../api/providers';
 import type { YoudaoBindStatus } from '../api/youdao';
 import { getErrorMessage } from '../utils/error';
 import LongTermMemorySettings from '../components/settings/LongTermMemorySettings';
+import SettingsNav, { type SettingsNavItem } from '../components/settings/SettingsNav';
+import SaveBar from '../components/settings/SaveBar';
+import StatePanel from '../components/ui/StatePanel';
 
 type ConfigTab = 'llm' | 'search' | 'asr' | 'embedding' | 'reranker' | 'youdao' | 'memory';
 
@@ -227,6 +230,22 @@ export default function SettingsPage() {
     }
     return Array.from(fields);
   };
+
+  // 未保存修改跟踪（用于 SaveBar 仅在 dirty 时出现）
+  const [dirty, setDirty] = useState(false);
+  const formBaselineRef = useRef<string>('');
+  const addFormRef = useRef<HTMLDivElement>(null);
+  // 编辑态下表单变化即视为未保存修改
+  useEffect(() => {
+    if (editingId === null && !showAddForm) return;
+    setDirty(JSON.stringify(formData) !== formBaselineRef.current);
+  }, [formData, editingId, showAddForm]);
+
+  // 添加表单始终位于主内容区顶部，打开时滚动到可见位置
+  useEffect(() => {
+    if (!showAddForm) return;
+    addFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [showAddForm]);
 
   // Fetch LLM configs on mount
   useEffect(() => {
@@ -655,6 +674,8 @@ export default function SettingsPage() {
       extra_config: {},
     });
     setTestResult(null);
+    setDirty(false);
+    formBaselineRef.current = '';
   };
 
   const startEdit = (config: UserConfig) => {
@@ -669,7 +690,7 @@ export default function SettingsPage() {
         extraConfig = {};
       }
     }
-    setFormData({
+    const nextForm = {
       name: config.name,
       provider: config.provider,
       api_key: config.api_key,
@@ -678,7 +699,10 @@ export default function SettingsPage() {
       daily_quota: config.daily_quota || 100,
       dimensions: config.dimensions || 2048,
       extra_config: extraConfig,
-    });
+    };
+    setFormData(nextForm);
+    formBaselineRef.current = JSON.stringify(nextForm);
+    setDirty(false);
   };
 
   const tabs = [
@@ -688,6 +712,26 @@ export default function SettingsPage() {
     { key: 'memory', label: '长期记忆', icon: Brain },
     { key: 'youdao', label: '有道云笔记', icon: BookOpen },
   ];
+
+  const navItems: SettingsNavItem[] = [
+    { key: 'llm', label: '基础模型', icon: Cpu, hint: '必需' },
+    { key: 'embedding', label: '向量化', icon: Database, hint: '必需' },
+    { key: 'search', label: '搜索引擎', icon: Search },
+    { key: 'asr', label: '语音识别', icon: Mic },
+    { key: 'reranker', label: '精排模型', icon: Filter },
+    { key: 'memory', label: '长期记忆', icon: Brain },
+    { key: 'youdao', label: '有道云笔记', icon: BookOpen },
+  ];
+
+  const tabHints: Record<ConfigTab, string> = {
+    llm: '配置对话与内容生成使用的模型和密钥。',
+    embedding: '选择用于资料向量化的模型，决定知识库检索能力。',
+    search: '配置联网搜索服务，为对话补充实时资料。',
+    asr: '配置语音识别服务，用于音频资料的转写。',
+    reranker: '可选：对检索结果二次精排，提高相关性。',
+    memory: '管理长期记忆偏好，让助手更了解你。',
+    youdao: '绑定有道云笔记账号，导入笔记到当前系统。',
+  };
 
   // 从 API 获取的动态 provider 列表（只返回已实现的）
   // 前端限定只展示博查搜索
@@ -700,19 +744,34 @@ export default function SettingsPage() {
 
   const providerOptions = getProviderOptions() ?? [];
 
+  const switchTab = (key: ConfigTab) => {
+    setActiveTab(key);
+    setShowAddForm(false);
+    setEditingId(null);
+    setTestResult(null);
+  };
+
   return (
-    <div className="h-full overflow-y-auto bg-bg-primary">
-      <div className="max-w-4xl mx-auto px-8 py-8">
-        {/* Header */}
-        <div className="flex items-center gap-3 mb-8">
+    <div className="rd h-full grid grid-cols-[230px_minmax(0,1fr)] bg-rd-canvas text-rd-ink relative">
+      <SettingsNav items={navItems} active={activeTab} onChange={(key) => switchTab(key as ConfigTab)} />
+
+      <div className="relative overflow-y-auto">
+      <div className="max-w-[840px] px-8 pt-7 pb-20">
+        {/* Category header */}
+        <div className="mb-5 flex items-start gap-2">
+          <div className="flex-1">
+            <h2 className="font-display text-[23px] tracking-[-0.02em] font-bold text-rd-ink">
+              {navItems.find((n) => n.key === activeTab)?.label}
+            </h2>
+            <p className="text-[13px] text-rd-ink-2 mt-0.5">{tabHints[activeTab]}</p>
+          </div>
           <button
             onClick={() => navigate(-1)}
-            className="p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer"
+            aria-label="返回"
           >
             <ArrowLeft size={18} />
           </button>
-          <Settings size={22} className="text-accent" />
-          <h1 className="text-xl font-bold text-text-primary">设置</h1>
         </div>
 
         {/* Error message */}
@@ -720,15 +779,15 @@ export default function SettingsPage() {
           <motion.div
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mb-6 p-4 rounded-xl bg-error/5 border border-error/20 flex items-center gap-3"
+            className="mb-4 p-3.5 rounded-xl bg-rd-danger-soft border border-rd-danger/25 flex items-center gap-3"
           >
-            <AlertCircle size={18} className="text-error flex-shrink-0" />
+            <AlertCircle size={18} className="text-rd-danger flex-shrink-0" />
             <div className="flex-1">
-              <p className="text-sm text-error font-medium">{error}</p>
+              <p className="text-sm text-rd-danger font-medium">{error}</p>
             </div>
             <button
               onClick={() => setError(null)}
-              className="text-text-muted hover:text-text-primary cursor-pointer"
+              className="text-rd-muted hover:text-rd-ink cursor-pointer"
             >
               <X size={16} />
             </button>
@@ -740,19 +799,19 @@ export default function SettingsPage() {
           <motion.div
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mb-6 p-4 rounded-xl bg-warning/5 border border-warning/20 flex items-center gap-3"
+            className="mb-4 p-3.5 rounded-xl bg-rd-warning-soft border border-rd-warning/25 flex items-center gap-3"
           >
-            <AlertCircle size={18} className="text-warning flex-shrink-0" />
+            <AlertCircle size={18} className="text-rd-warning flex-shrink-0" />
             <div>
-              <p className="text-sm text-warning font-medium">请先配置基础模型</p>
-              <p className="text-xs text-text-muted mt-0.5">
-                所有 AI 功能（搜索、语音识别等）都需要依赖基础大语言模型，请先在"基础模型"标签页完成配置
+              <p className="text-sm text-rd-warning font-medium">请先配置基础模型</p>
+              <p className="text-xs text-rd-ink-2 mt-0.5">
+                所有 AI 功能（搜索、语音识别等）都需要依赖基础大语言模型，请先在「基础模型」完成配置
               </p>
             </div>
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setActiveTab('llm')}
+              onClick={() => switchTab('llm')}
               className="ml-auto"
             >
               去配置
@@ -760,63 +819,15 @@ export default function SettingsPage() {
           </motion.div>
         )}
 
-        {/* Tabs */}
-        <div className="flex gap-1 mb-6 bg-bg-tertiary rounded-lg p-1 w-fit">
-          <button
-            onClick={() => {
-              setActiveTab('llm');
-              setShowAddForm(false);
-              setEditingId(null);
-            }}
-            className={cn(
-              'flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all cursor-pointer',
-              activeTab === 'llm' ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary'
-            )}
-          >
-            <Cpu size={14} /> 基础模型
-            <span className="text-xs opacity-70">必需</span>
-          </button>
-          <button
-            onClick={() => {
-              setActiveTab('embedding');
-              setShowAddForm(false);
-              setEditingId(null);
-            }}
-            className={cn(
-              'flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all cursor-pointer',
-              activeTab === 'embedding' ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary'
-            )}
-          >
-            <Database size={14} /> 向量化
-            <span className="text-xs opacity-70">必需</span>
-          </button>
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => {
-                setActiveTab(tab.key as ConfigTab);
-                setShowAddForm(false);
-                setEditingId(null);
-              }}
-              className={cn(
-                'flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all cursor-pointer',
-                activeTab === tab.key ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary'
-              )}
-            >
-              <tab.icon size={14} /> {tab.label}
-            </button>
-          ))}
-        </div>
-
         {/* 当前生效的服务 - 仅搜索和语音识别有系统默认配置 */}
         {activeProvider && (activeTab === 'search' || activeTab === 'asr' || activeTab === 'reranker') && (
-          <div className="mb-4 p-4 rounded-xl bg-accent/5 border border-accent/20">
+          <div className="mb-4 p-3.5 rounded-xl bg-rd-blue-soft border border-transparent">
             <div className="flex items-center gap-2">
-              <span className="text-xs text-text-muted">当前使用:</span>
-              <span className="text-sm font-semibold text-accent">
+              <span className="text-xs text-rd-muted">当前使用:</span>
+              <span className="text-sm font-semibold text-rd-blue">
                 {activeProvider.display_name}
               </span>
-              <span className="text-xs text-text-muted">
+              <span className="text-xs text-rd-muted">
                 ({activeProvider.source === 'user' ? '用户配置' : '系统默认'})
               </span>
             </div>
@@ -825,8 +836,8 @@ export default function SettingsPage() {
 
         {/* 向量配置特殊提示 */}
         {activeTab === 'embedding' && configs.length > 0 && (
-          <div className="mb-4 p-3 rounded-xl bg-warning/5 border border-warning/20">
-            <p className="text-xs text-warning">
+          <div className="mb-4 p-3 rounded-xl bg-rd-warning-soft border border-rd-warning/25">
+            <p className="text-xs text-rd-warning">
               ⚠️ 建议配置好向量模型之后不要再进行更换。更换向量模型将导致原有知识库不可用，需要重新导入所有资料。
             </p>
           </div>
@@ -834,9 +845,9 @@ export default function SettingsPage() {
 
         {/* Reranker 配置提示 */}
         {activeTab === 'reranker' && (
-          <div className="mb-4 p-3 rounded-xl bg-accent/5 border border-accent/20">
-            <p className="text-xs text-text-secondary">
-              💡 精排模型（Reranker）是可选组件，用于对检索结果进行二次精排，提高相关性。配置后将在知识库问答时自动启用。
+          <div className="mb-4 p-3 rounded-xl bg-rd-blue-soft">
+            <p className="text-xs text-rd-ink-2">
+              精排模型（Reranker）是可选组件，用于对检索结果进行二次精排，提高相关性。配置后将在知识库问答时自动启用。
             </p>
           </div>
         )}
@@ -848,16 +859,16 @@ export default function SettingsPage() {
           /* 有道云配置 */
           <div className="space-y-4">
             {youdaoLoading ? (
-              <div className="text-center py-8 text-text-muted">加载中...</div>
+              <StatePanel kind="loading" title="正在读取有道云绑定状态…" />
             ) : youdaoError ? (
-              <div className="p-4 rounded-xl bg-error/5 border border-error/20 flex items-center gap-3">
-                <AlertCircle size={18} className="text-error flex-shrink-0" />
+              <div className="p-4 rounded-xl bg-rd-danger-soft border border-rd-danger/25 flex items-center gap-3">
+                <AlertCircle size={18} className="text-rd-danger flex-shrink-0" />
                 <div className="flex-1">
-                  <p className="text-sm text-error font-medium">{youdaoError}</p>
+                  <p className="text-sm text-rd-danger font-medium">{youdaoError}</p>
                 </div>
                 <button
                   onClick={() => setYoudaoError(null)}
-                  className="text-text-muted hover:text-text-primary cursor-pointer"
+                  className="text-rd-muted hover:text-rd-ink cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -867,16 +878,16 @@ export default function SettingsPage() {
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-bg-card rounded-xl border border-border-light p-5"
+                className="bg-rd-sheet rounded-xl border border-rd-line p-5"
               >
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-success/10 flex items-center justify-center">
-                      <BookOpen size={20} className="text-success" />
+                    <div className="w-10 h-10 rounded-lg bg-rd-success-soft flex items-center justify-center">
+                      <BookOpen size={20} className="text-rd-success" />
                     </div>
                     <div>
-                      <h3 className="text-sm font-semibold text-text-primary">有道云笔记已绑定</h3>
-                      <p className="text-xs text-text-muted">状态: {youdaoBindStatus.status || '活跃'}</p>
+                      <h3 className="text-sm font-semibold text-rd-ink">有道云笔记已绑定</h3>
+                      <p className="text-xs text-rd-muted">状态: {youdaoBindStatus.status || '活跃'}</p>
                     </div>
                   </div>
                   <Badge variant="success">已绑定</Badge>
@@ -897,15 +908,15 @@ export default function SettingsPage() {
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-bg-card rounded-xl border border-border-light p-5"
+                className="bg-rd-sheet rounded-xl border border-rd-line p-5"
               >
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center">
-                    <BookOpen size={20} className="text-accent" />
+                  <div className="w-10 h-10 rounded-lg bg-rd-blue-soft flex items-center justify-center">
+                    <BookOpen size={20} className="text-rd-blue" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-text-primary">绑定有道云笔记</h3>
-                    <p className="text-xs text-text-muted">绑定后即可导入有道云笔记到当前系统</p>
+                    <h3 className="text-sm font-semibold text-rd-ink">绑定有道云笔记</h3>
+                    <p className="text-xs text-rd-muted">绑定后即可导入有道云笔记到当前系统</p>
                   </div>
                 </div>
                 <div className="space-y-4">
@@ -926,15 +937,15 @@ export default function SettingsPage() {
                     </Button>
                   </div>
                 </div>
-                <div className="mt-4 p-3 bg-bg-tertiary rounded-lg space-y-1">
-                  <p className="text-xs text-text-muted">
+                <div className="mt-4 p-3 bg-rd-canvas rounded-lg space-y-1">
+                  <p className="text-xs text-rd-muted">
                     💡 如何获取 API Key：前往网易开放平台登录后申请 API Key
                   </p>
                   <a
                     href="https://mopen.163.com/#/login"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-xs text-accent hover:underline inline-block"
+                    className="text-xs text-rd-blue hover:underline inline-block"
                   >
                     网易开放平台 (mopen.163.com) →
                   </a>
@@ -943,24 +954,207 @@ export default function SettingsPage() {
             )}
           </div>
         ) : loading ? (
-          <div className="text-center py-8 text-text-muted">加载中...</div>
-        ) : configs.length === 0 ? (
-          <div className="text-center py-8 text-text-muted">暂无配置，点击下方按钮添加</div>
+          <StatePanel kind="loading" title={`正在读取${navItems.find((n) => n.key === activeTab)?.label}配置…`} />
         ) : (
-          <div className="space-y-4">
+          <>
+            {/* Add Config 表单固定出现在主内容区顶部 - 不为有道云标签页显示 */}
+            {showAddForm && (
+            <motion.div
+              ref={addFormRef}
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              className="bg-rd-sheet rounded-xl border border-rd-blue/30 p-5 scroll-mt-4"
+            >
+              <h3 className="text-sm font-semibold text-rd-ink mb-4">
+                新增{activeTab === 'llm' ? '基础模型' : tabs.find(t => t.key === activeTab)?.label}配置
+              </h3>
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    label="配置名称"
+                    placeholder={activeTab === 'llm' ? '如：我的 OpenAI' : '如：我的搜索引擎'}
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  />
+                  <div>
+                    <label className="block text-sm font-medium text-rd-ink mb-1.5">
+                      服务商
+                    </label>
+                    <select
+                      value={formData.provider}
+                      onChange={(e) => {
+                        const newProvider = e.target.value;
+                        setFormData({
+                          ...formData,
+                          provider: newProvider,
+                          api_url: DEFAULT_API_URLS[newProvider] || '',
+                          api_key: '',
+                          model: '',
+                          extra_config: {},
+                        });
+                      }}
+                      className="w-full h-10 px-3 rounded-lg bg-rd-canvas border border-rd-line text-sm focus:outline-none focus:border-rd-blue"
+                    >
+                      <option value="">选择服务商</option>
+                      {(providerOptions ?? []).map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                    {getProviderDoc() && (
+                      <div className="p-3 bg-rd-blue-soft border border-rd-blue/20 rounded-lg flex items-start gap-2">
+                        <BookOpen size={14} className="text-rd-blue mt-0.5 flex-shrink-0" />
+                        <div className="flex-1">
+                          <p className="text-xs text-rd-ink-2">
+                            {getProviderDoc()!.description}
+                          </p>
+                          <a
+                            href={getProviderDoc()!.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-rd-blue hover:underline mt-1 inline-block"
+                          >
+                            {getProviderDoc()!.label} →
+                          </a>
+                        </div>
+                      </div>
+                    )}
+                    {formData.provider && providerNeedsConfig() ? (
+                      <>
+                    {getConfigFields().map(field => {
+                      const required = isFieldRequired(field);
+                      const label = getFieldLabel(field);
+                      const isPassword = field.includes('key') || field.includes('secret');
+
+                      // 获取当前值
+                      const getValue = () => {
+                        if (field === 'api_key') return formData.api_key;
+                        if (field === 'api_url') return formData.api_url;
+                        if (field === 'model') return formData.model;
+                        if (field === 'dimensions') return formData.dimensions;
+                        if (field === 'daily_quota') return formData.daily_quota;
+                        return formData.extra_config?.[field] ?? '';
+                      };
+
+                      // 设置值
+                      const setValue = (val: string) => {
+                        if (field === 'api_key' || field === 'api_url' || field === 'model') {
+                          setFormData({ ...formData, [field]: val });
+                        } else if (field === 'dimensions' || field === 'daily_quota') {
+                          setFormData({ ...formData, [field]: parseInt(val) || (field === 'dimensions' ? 2048 : 100) });
+                        } else {
+                          setFormData({
+                            ...formData,
+                            extra_config: { ...(formData.extra_config || {}), [field]: val },
+                          });
+                        }
+                      };
+
+                      // ARK 类型服务商的向量维度使用下拉选择
+                      if (field === 'dimensions' && activeTab === 'embedding' && isARKProvider()) {
+                        return (
+                          <div key={field}>
+                            <label className="block text-sm font-medium text-rd-ink mb-1.5">
+                              {required ? `${label} *` : `${label} (可选)`}
+                            </label>
+                            <select
+                              value={getValue() || 2048}
+                              onChange={(e) => setValue(e.target.value)}
+                              className="w-full h-10 px-3 rounded-lg bg-rd-canvas border border-rd-line text-sm focus:outline-none focus:border-rd-blue"
+                            >
+                              <option value={2048}>2048</option>
+                              <option value={1024}>1024</option>
+                            </select>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <Input
+                          key={field}
+                          label={required ? `${label} *` : `${label} (可选)`}
+                          type={isPassword ? 'password' : field === 'dimensions' || field === 'daily_quota' ? 'number' : 'text'}
+                          placeholder={field === 'model' ? '输入模型名称' : `输入${label}`}
+                          value={getValue()}
+                          onChange={(e) => setValue(e.target.value)}
+                        />
+                      );
+                    })}
+                  </>
+                ) : formData.provider ? (
+                  <div className="p-3 bg-rd-canvas rounded-lg">
+                    <p className="text-sm text-rd-muted">
+                      ✨ {getSelectedProviderInfo()?.display_name || formData.provider} 无需任何配置即可使用
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+              {/* 测试结果展示 */}
+              {testResult && (() => {
+                const formatted = formatTestResultMessage(testResult);
+                return (
+                  <div className={cn(
+                    'p-3 rounded-lg flex items-start gap-2 text-sm',
+                    testResult.healthy
+                      ? 'bg-success/5 border border-success/20 text-rd-success'
+                      : 'bg-rd-danger-soft border border-rd-danger/25 text-rd-danger'
+                  )}>
+                    {testResult.healthy ? <Check size={16} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />}
+                    <div>
+                      <p className="font-medium">{formatted.message}</p>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="flex justify-end gap-2 mt-4">
+                <Button variant="ghost" size="sm" onClick={() => { setShowAddForm(false); resetForm(); }}>
+                  取消
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleTest}
+                  disabled={testing || !formData.provider}
+                >
+                  {testing ? <Loader2 size={14} className="animate-spin" /> : <Plug size={14} />}
+                  {testing ? '测试中...' : '测试连接'}
+                </Button>
+                <Button size="sm" onClick={handleAdd} disabled={saving}>
+                  {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                  {saving ? '验证中...' : '添加'}
+                </Button>
+              </div>
+            </motion.div>
+            )}
+
+            {configs.length === 0 ? (
+              !showAddForm && (
+                <StatePanel
+                  kind="empty"
+                  title="还没有配置"
+                  description={activeTab === 'llm' ? '添加基础模型后，才能开始对话与生成。' : `添加${navItems.find((n) => n.key === activeTab)?.label}配置后，对应能力才会启用。`}
+                  primaryLabel={`添加${navItems.find((n) => n.key === activeTab)?.label}`}
+                  primaryIcon={<Plus size={15} />}
+                  onPrimary={() => setShowAddForm(true)}
+                />
+              )
+            ) : (
+              <div className={cn('space-y-4', showAddForm && 'mt-4')}>
             {configs.map((config) => (
               <motion.div
                 key={config.id}
                 layout
-                className="bg-bg-card rounded-xl border border-border-light p-5"
+                className="bg-rd-sheet rounded-xl border border-rd-line p-5"
               >
                 {editingId === config.id ? (
                   /* Edit/View Form */
                   <div className="space-y-4">
                     {/* 向量模型配置只读提示 */}
                     {activeTab === 'embedding' && (
-                      <div className="p-3 bg-warning/5 border border-warning/20 rounded-lg">
-                        <p className="text-xs text-warning">
+                      <div className="p-3 bg-rd-warning-soft border border-rd-warning/25 rounded-lg">
+                        <p className="text-xs text-rd-warning">
                           ⚠️ 向量模型配置不可修改，如需更换请删除后重新配置
                         </p>
                       </div>
@@ -973,7 +1167,7 @@ export default function SettingsPage() {
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                       />
                       <div>
-                        <label className="block text-sm font-medium text-text-primary mb-1.5">
+                        <label className="block text-sm font-medium text-rd-ink mb-1.5">
                           服务商
                         </label>
                         <select
@@ -991,7 +1185,7 @@ export default function SettingsPage() {
                             });
                           }}
                           className={cn(
-                            "w-full h-10 px-3 rounded-lg bg-bg-tertiary border border-border-light text-sm focus:outline-none focus:border-accent",
+                            "w-full h-10 px-3 rounded-lg bg-rd-canvas border border-rd-line text-sm focus:outline-none focus:border-rd-blue",
                             activeTab === 'embedding' && "opacity-60 cursor-not-allowed"
                           )}
                         >
@@ -1003,17 +1197,17 @@ export default function SettingsPage() {
                       </div>
                     </div>
                     {getProviderDoc() && (
-                      <div className="p-3 bg-accent/5 border border-accent/20 rounded-lg flex items-start gap-2">
-                        <BookOpen size={14} className="text-accent mt-0.5 flex-shrink-0" />
+                      <div className="p-3 bg-rd-blue-soft border border-rd-blue/20 rounded-lg flex items-start gap-2">
+                        <BookOpen size={14} className="text-rd-blue mt-0.5 flex-shrink-0" />
                         <div className="flex-1">
-                          <p className="text-xs text-text-secondary">
+                          <p className="text-xs text-rd-ink-2">
                             {getProviderDoc()!.description}
                           </p>
                           <a
                             href={getProviderDoc()!.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs text-accent hover:underline mt-1 inline-block"
+                            className="text-xs text-rd-blue hover:underline mt-1 inline-block"
                           >
                             {getProviderDoc()!.label} →
                           </a>
@@ -1055,7 +1249,7 @@ export default function SettingsPage() {
                           if (field === 'dimensions' && activeTab === 'embedding' && isARKProvider()) {
                             return (
                               <div key={field}>
-                                <label className="block text-sm font-medium text-text-primary mb-1.5">
+                                <label className="block text-sm font-medium text-rd-ink mb-1.5">
                                   {required ? `${label} *` : `${label} (可选)`}
                                 </label>
                                 <select
@@ -1063,7 +1257,7 @@ export default function SettingsPage() {
                                   disabled={activeTab === 'embedding'}
                                   onChange={(e) => setValue(e.target.value)}
                                   className={cn(
-                                    "w-full h-10 px-3 rounded-lg bg-bg-tertiary border border-border-light text-sm focus:outline-none focus:border-accent",
+                                    "w-full h-10 px-3 rounded-lg bg-rd-canvas border border-rd-line text-sm focus:outline-none focus:border-rd-blue",
                                     activeTab === 'embedding' && "opacity-60 cursor-not-allowed"
                                   )}
                                 >
@@ -1087,8 +1281,8 @@ export default function SettingsPage() {
                         })}
                       </>
                     ) : (
-                      <div className="p-3 bg-bg-tertiary rounded-lg">
-                        <p className="text-sm text-text-muted">
+                      <div className="p-3 bg-rd-canvas rounded-lg">
+                        <p className="text-sm text-rd-muted">
                           ✨ {getSelectedProviderInfo()?.display_name || formData.provider} 无需任何配置即可使用
                         </p>
                       </div>
@@ -1101,8 +1295,8 @@ export default function SettingsPage() {
                         <div className={cn(
                           'p-3 rounded-lg flex items-start gap-2 text-sm',
                           testResult.healthy
-                            ? 'bg-success/5 border border-success/20 text-success'
-                            : 'bg-error/5 border border-error/20 text-error'
+                            ? 'bg-success/5 border border-success/20 text-rd-success'
+                            : 'bg-rd-danger-soft border border-rd-danger/25 text-rd-danger'
                         )}>
                           {testResult.healthy ? <Check size={16} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />}
                           <div>
@@ -1154,9 +1348,9 @@ export default function SettingsPage() {
                       <div className="flex items-center gap-3">
                         <div className={cn(
                           'w-2.5 h-2.5 rounded-full transition-all duration-300',
-                          config.enabled ? 'bg-success animate-pulse' : 'bg-text-muted'
+                          config.enabled ? 'bg-rd-success animate-pulse' : 'bg-rd-muted'
                         )} />
-                        <h3 className="text-sm font-semibold text-text-primary">{config.name}</h3>
+                        <h3 className="text-sm font-semibold text-rd-ink">{config.name}</h3>
                         <Badge variant={config.enabled ? 'success' : 'default'}>
                           {config.enabled ? '已启用' : '已禁用'}
                         </Badge>
@@ -1164,13 +1358,13 @@ export default function SettingsPage() {
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => startEdit(config)}
-                          className="p-1.5 rounded-lg text-text-muted hover:text-accent hover:bg-accent/5 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg text-rd-muted hover:text-rd-blue hover:bg-rd-blue-soft transition-colors cursor-pointer"
                         >
                           <Settings size={14} />
                         </button>
                         <button
                           onClick={() => handleDelete(config.id)}
-                          className="p-1.5 rounded-lg text-text-muted hover:text-error hover:bg-error/5 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg text-rd-muted hover:text-rd-danger hover:bg-rd-danger-soft transition-colors cursor-pointer"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1178,8 +1372,8 @@ export default function SettingsPage() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <p className="text-xs text-text-muted">服务商:</p>
-                      <p className="text-sm text-text-primary font-medium">
+                      <p className="text-xs text-rd-muted">服务商:</p>
+                      <p className="text-sm text-rd-ink font-medium">
                         {providers.find(p => p.provider === config.provider)?.display_name || config.provider}
                       </p>
                     </div>
@@ -1187,190 +1381,19 @@ export default function SettingsPage() {
                 )}
               </motion.div>
             ))}
-          </div>
-        )}
-
-        {/* Add Config - 不为有道云标签页显示 */}
-        {activeTab !== 'youdao' && (
-          showAddForm ? (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              className="bg-bg-card rounded-xl border border-accent/30 p-5 mt-4"
-            >
-              <h3 className="text-sm font-semibold text-text-primary mb-4">
-                新增{activeTab === 'llm' ? '基础模型' : tabs.find(t => t.key === activeTab)?.label}配置
-              </h3>
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <Input
-                    label="配置名称"
-                    placeholder={activeTab === 'llm' ? '如：我的 OpenAI' : '如：我的搜索引擎'}
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  />
-                  <div>
-                    <label className="block text-sm font-medium text-text-primary mb-1.5">
-                      服务商
-                    </label>
-                    <select
-                      value={formData.provider}
-                      onChange={(e) => {
-                        const newProvider = e.target.value;
-                        setFormData({
-                          ...formData,
-                          provider: newProvider,
-                          api_url: DEFAULT_API_URLS[newProvider] || '',
-                          api_key: '',
-                          model: '',
-                          extra_config: {},
-                        });
-                      }}
-                      className="w-full h-10 px-3 rounded-lg bg-bg-tertiary border border-border-light text-sm focus:outline-none focus:border-accent"
-                    >
-                      <option value="">选择服务商</option>
-                      {(providerOptions ?? []).map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                    {getProviderDoc() && (
-                      <div className="p-3 bg-accent/5 border border-accent/20 rounded-lg flex items-start gap-2">
-                        <BookOpen size={14} className="text-accent mt-0.5 flex-shrink-0" />
-                        <div className="flex-1">
-                          <p className="text-xs text-text-secondary">
-                            {getProviderDoc()!.description}
-                          </p>
-                          <a
-                            href={getProviderDoc()!.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs text-accent hover:underline mt-1 inline-block"
-                          >
-                            {getProviderDoc()!.label} →
-                          </a>
-                        </div>
-                      </div>
-                    )}
-                    {formData.provider && providerNeedsConfig() ? (
-                      <>
-                    {getConfigFields().map(field => {
-                      const required = isFieldRequired(field);
-                      const label = getFieldLabel(field);
-                      const isPassword = field.includes('key') || field.includes('secret');
-
-                      // 获取当前值
-                      const getValue = () => {
-                        if (field === 'api_key') return formData.api_key;
-                        if (field === 'api_url') return formData.api_url;
-                        if (field === 'model') return formData.model;
-                        if (field === 'dimensions') return formData.dimensions;
-                        if (field === 'daily_quota') return formData.daily_quota;
-                        return formData.extra_config?.[field] ?? '';
-                      };
-
-                      // 设置值
-                      const setValue = (val: string) => {
-                        if (field === 'api_key' || field === 'api_url' || field === 'model') {
-                          setFormData({ ...formData, [field]: val });
-                        } else if (field === 'dimensions' || field === 'daily_quota') {
-                          setFormData({ ...formData, [field]: parseInt(val) || (field === 'dimensions' ? 2048 : 100) });
-                        } else {
-                          setFormData({
-                            ...formData,
-                            extra_config: { ...(formData.extra_config || {}), [field]: val },
-                          });
-                        }
-                      };
-
-                      // ARK 类型服务商的向量维度使用下拉选择
-                      if (field === 'dimensions' && activeTab === 'embedding' && isARKProvider()) {
-                        return (
-                          <div key={field}>
-                            <label className="block text-sm font-medium text-text-primary mb-1.5">
-                              {required ? `${label} *` : `${label} (可选)`}
-                            </label>
-                            <select
-                              value={getValue() || 2048}
-                              onChange={(e) => setValue(e.target.value)}
-                              className="w-full h-10 px-3 rounded-lg bg-bg-tertiary border border-border-light text-sm focus:outline-none focus:border-accent"
-                            >
-                              <option value={2048}>2048</option>
-                              <option value={1024}>1024</option>
-                            </select>
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <Input
-                          key={field}
-                          label={required ? `${label} *` : `${label} (可选)`}
-                          type={isPassword ? 'password' : field === 'dimensions' || field === 'daily_quota' ? 'number' : 'text'}
-                          placeholder={field === 'model' ? '输入模型名称' : `输入${label}`}
-                          value={getValue()}
-                          onChange={(e) => setValue(e.target.value)}
-                        />
-                      );
-                    })}
-                  </>
-                ) : formData.provider ? (
-                  <div className="p-3 bg-bg-tertiary rounded-lg">
-                    <p className="text-sm text-text-muted">
-                      ✨ {getSelectedProviderInfo()?.display_name || formData.provider} 无需任何配置即可使用
-                    </p>
-                  </div>
-                ) : null}
               </div>
-              {/* 测试结果展示 */}
-              {testResult && (() => {
-                const formatted = formatTestResultMessage(testResult);
-                return (
-                  <div className={cn(
-                    'p-3 rounded-lg flex items-start gap-2 text-sm',
-                    testResult.healthy
-                      ? 'bg-success/5 border border-success/20 text-success'
-                      : 'bg-error/5 border border-error/20 text-error'
-                  )}>
-                    {testResult.healthy ? <Check size={16} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />}
-                    <div>
-                      <p className="font-medium">{formatted.message}</p>
-                    </div>
-                  </div>
-                );
-              })()}
+            )}
 
-              <div className="flex justify-end gap-2 mt-4">
-                <Button variant="ghost" size="sm" onClick={() => { setShowAddForm(false); resetForm(); }}>
-                  取消
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleTest}
-                  disabled={testing || !formData.provider}
-                >
-                  {testing ? <Loader2 size={14} className="animate-spin" /> : <Plug size={14} />}
-                  {testing ? '测试中...' : '测试连接'}
-                </Button>
-                <Button size="sm" onClick={handleAdd} disabled={saving}>
-                  {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                  {saving ? '验证中...' : '添加'}
-                </Button>
-              </div>
-            </motion.div>
-          ) : (
-            // LLM 类型允许多个配置，其他类型只能配置一个
-            (activeTab === 'llm' || configs.length === 0) && (
+            {/* LLM 类型允许多个配置，非空时列表底部保留添加入口；空态入口由上方 StatePanel 提供 */}
+            {!showAddForm && configs.length > 0 && activeTab === 'llm' && (
               <button
                 onClick={() => setShowAddForm(true)}
-                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-border-light text-text-muted hover:text-accent hover:border-accent/40 transition-all cursor-pointer mt-4"
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-rd-line text-rd-muted hover:text-rd-blue hover:border-rd-blue/40 transition-all cursor-pointer mt-4"
               >
-                <Plus size={16} /> 添加{activeTab === 'llm' ? '基础模型' : tabs.find(t => t.key === activeTab)?.label}配置
+                <Plus size={16} /> 添加基础模型配置
               </button>
-            )
-          )
+            )}
+          </>
         )}
 
         {/* 删除向量配置确认弹窗 */}
@@ -1382,17 +1405,17 @@ export default function SettingsPage() {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[420px] bg-bg-card rounded-2xl border border-border-light shadow-2xl p-6"
+                className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[420px] bg-rd-sheet rounded-2xl border border-rd-line shadow-2xl p-6"
               >
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-full bg-error/10 flex items-center justify-center">
-                    <AlertCircle size={20} className="text-error" />
+                  <div className="w-10 h-10 rounded-full bg-rd-danger-soft flex items-center justify-center">
+                    <AlertCircle size={20} className="text-rd-danger" />
                   </div>
-                  <h3 className="text-lg font-semibold text-text-primary">确认删除向量模型</h3>
+                  <h3 className="text-lg font-semibold text-rd-ink">确认删除向量模型</h3>
                 </div>
-                <div className="mb-6 p-4 rounded-xl bg-warning/5 border border-warning/20">
-                  <p className="text-sm text-warning font-medium mb-2">⚠️ 此操作不可逆！</p>
-                  <p className="text-sm text-text-secondary">
+                <div className="mb-6 p-4 rounded-xl bg-rd-warning-soft border border-rd-warning/25">
+                  <p className="text-sm text-rd-warning font-medium mb-2">⚠️ 此操作不可逆！</p>
+                  <p className="text-sm text-rd-ink-2">
                     更换向量模型将导致原有知识库不可用，需要重新导入。删除后，系统将自动清除该账号下的所有向量数据。
                   </p>
                 </div>
@@ -1424,6 +1447,27 @@ export default function SettingsPage() {
           )}
         </AnimatePresence>
       </div>
+      </div>
+
+      {/* 未保存条：仅在编辑已有配置且 dirty 时出现；新增表单使用表单内按钮 */}
+      {dirty && editingId !== null && (
+        <SaveBar
+          saving={saving}
+          onDiscard={() => {
+            if (editingId !== null) {
+              const config = configs.find((c) => c.id === editingId);
+              if (config) startEdit(config); else { setEditingId(null); resetForm(); }
+            } else {
+              setShowAddForm(false);
+              resetForm();
+            }
+            setTestResult(null);
+          }}
+          onSave={() => {
+            if (editingId !== null) void handleUpdate(editingId);
+          }}
+        />
+      )}
     </div>
   );
 }
