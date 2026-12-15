@@ -10,12 +10,11 @@ import (
 	"YoudaoNoteLm/internal/service/external/reranker"
 	"YoudaoNoteLm/pkg/logger"
 
-	"github.com/cloudwego/eino/components/embedding"
 	"go.uber.org/zap"
 )
 
 // retrieverEmbedderProvider 根据 userID 获取用于检索的 Embedder
-type retrieverEmbedderProvider func(ctx context.Context, userID uint) (embedding.Embedder, error)
+type retrieverEmbedderProvider func(ctx context.Context, userID uint) (EmbeddingSpec, error)
 
 type retrieverRerankerProvider func(ctx context.Context, userID uint) (reranker.RerankerService, error)
 
@@ -66,11 +65,11 @@ func (r *EinoRetrieverWrapper) Retrieve(ctx context.Context, req *RetrieveReques
 	if req.TopK > 0 {
 		topK = req.TopK
 	}
-	embedder, err := r.embedderProvider(ctx, req.UserID)
+	spec, err := r.embedderProvider(ctx, req.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("获取 embedder 失败: %w", err)
 	}
-	docs, err := r.store.Retrieve(ctx, req.UserID, req.Query, embedder, topK*2, req.SourceIDs)
+	docs, err := r.store.Retrieve(ctx, req.UserID, req.Query, spec.Embedder, spec, topK*2, req.SourceIDs)
 	if err != nil {
 		return nil, err
 	}

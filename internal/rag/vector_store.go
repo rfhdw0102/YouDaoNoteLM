@@ -23,13 +23,37 @@ type VectorStoreConfig struct {
 	QdrantHost    string
 	QdrantPort    int
 	QdrantAPIKey  string
+	QdrantUseTLS  bool
+}
+
+// EmbeddingSpec 标识当前 Embedding 配置与维度，用于组件缓存失效。
+type EmbeddingSpec struct {
+	Embedder  embedding.Embedder
+	Identity  string
+	Dimension int
+}
+
+type componentCacheKey struct {
+	userID   uint
+	identity string
+	dim      int
+}
+
+func newComponentCacheKey(userID uint, spec EmbeddingSpec) (componentCacheKey, error) {
+	if spec.Identity == "" {
+		return componentCacheKey{}, fmt.Errorf("Embedding 配置身份不能为空")
+	}
+	if spec.Dimension <= 0 {
+		return componentCacheKey{}, fmt.Errorf("Embedding 维度必须为正数")
+	}
+	return componentCacheKey{userID: userID, identity: spec.Identity, dim: spec.Dimension}, nil
 }
 
 // VectorStore 是业务层可见的薄适配接口；后端算法由 Eino 官方组件实现。
 type VectorStore interface {
-	EnsureCollection(ctx context.Context, userID uint, embedder embedding.Embedder, vectorDim int) error
-	Store(ctx context.Context, userID uint, docs []*schema.Document, embedder embedding.Embedder, vectorDim int) error
-	Retrieve(ctx context.Context, userID uint, query string, embedder embedding.Embedder, topK int, sourceIDs []uint) ([]*schema.Document, error)
+	EnsureCollection(ctx context.Context, userID uint, embedder embedding.Embedder, spec EmbeddingSpec) error
+	Store(ctx context.Context, userID uint, docs []*schema.Document, embedder embedding.Embedder, spec EmbeddingSpec) error
+	Retrieve(ctx context.Context, userID uint, query string, embedder embedding.Embedder, spec EmbeddingSpec, topK int, sourceIDs []uint) ([]*schema.Document, error)
 	DeleteBySourceID(ctx context.Context, userID uint, sourceID uint) error
 	DropUserCollection(ctx context.Context, userID uint) error
 }
@@ -96,7 +120,38 @@ func normalizeMetadata(metadata map[string]any) (map[string]any, error) {
 	if err := json.Unmarshal(data, &normalized); err != nil {
 		return nil, err
 	}
+	for _, key := range []string{"source_id", "user_id", "parent_block_id", "child_index"} {
+		if value, ok := normalized[key]; ok {
+			integer, err := metadataInt64(value)
+			if err != nil {
+				return nil, fmt.Errorf("Metadata %s 必须为整数: %w", key, err)
+			}
+			normalized[key] = integer
+		}
+	}
 	return normalized, nil
+}
+
+func metadataInt64(value any) (int64, error) {
+	switch v := value.(type) {
+	case int:
+		return int64(v), nil
+	case int64:
+		return v, nil
+	case uint:
+		return int64(v), nil
+	case uint64:
+		return int64(v), nil
+	case float64:
+		if v != float64(int64(v)) {
+			return 0, fmt.Errorf("非整数 %v", v)
+		}
+		return int64(v), nil
+	case json.Number:
+		return v.Int64()
+	default:
+		return 0, fmt.Errorf("不支持的类型 %T", value)
+	}
 }
 
 // flattenQdrantMetadata 展开官方 Retriever 返回的 metadata 子对象。

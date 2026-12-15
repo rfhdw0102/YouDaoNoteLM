@@ -85,6 +85,13 @@ func Load(configPath string) (*Config, error) {
 		}
 		config.VectorStore.Qdrant.Port = port
 	}
+	if val := os.Getenv("QDRANT_USE_TLS"); val != "" {
+		useTLS, err := strconv.ParseBool(val)
+		if err != nil {
+			return nil, fmt.Errorf("QDRANT_USE_TLS 无效: %w", err)
+		}
+		config.VectorStore.Qdrant.UseTLS = useTLS
+	}
 	if val := os.Getenv("QDRANT_API_KEY"); val != "" {
 		config.VectorStore.Qdrant.APIKey = val
 	}

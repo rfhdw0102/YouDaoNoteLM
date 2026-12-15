@@ -21,8 +21,9 @@ type milvusVectorStore struct {
 	mu           sync.Mutex
 	client       *milvusclient.Client
 	clientConfig *milvusclient.ClientConfig
-	indexers     map[uint]indexer.Indexer
-	retrievers   map[uint]retriever.Retriever
+	indexers     map[componentCacheKey]indexer.Indexer
+	retrievers   map[componentCacheKey]retriever.Retriever
+	userLocks    map[uint]*sync.Mutex
 }
 
 func newMilvusVectorStore(ctx context.Context, address string) (*milvusVectorStore, error) {
@@ -36,23 +37,44 @@ func newMilvusVectorStore(ctx context.Context, address string) (*milvusVectorSto
 	}
 	return &milvusVectorStore{
 		client: client, clientConfig: clientConfig,
-		indexers: make(map[uint]indexer.Indexer), retrievers: make(map[uint]retriever.Retriever),
+		indexers: make(map[componentCacheKey]indexer.Indexer), retrievers: make(map[componentCacheKey]retriever.Retriever),
+		userLocks: make(map[uint]*sync.Mutex),
 	}, nil
 }
 
-func (s *milvusVectorStore) getIndexer(ctx context.Context, userID uint, emb embedding.Embedder, vectorDim int) (indexer.Indexer, error) {
+// lockUser 只串行化同一用户的组件创建，网络调用不持有全局 map 锁。
+func (s *milvusVectorStore) lockUser(userID uint) func() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if idx, ok := s.indexers[userID]; ok {
+	lock := s.userLocks[userID]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		s.userLocks[userID] = lock
+	}
+	s.mu.Unlock()
+	lock.Lock()
+	return lock.Unlock
+}
+
+func (s *milvusVectorStore) getIndexer(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec) (indexer.Indexer, error) {
+	key, err := newComponentCacheKey(userID, spec)
+	if err != nil {
+		return nil, err
+	}
+	unlock := s.lockUser(userID)
+	defer unlock()
+	s.mu.Lock()
+	idx, ok := s.indexers[key]
+	s.mu.Unlock()
+	if ok {
 		return idx, nil
 	}
-	idx, err := milvus2.NewIndexer(ctx, &milvus2.IndexerConfig{
+	idx, err = milvus2.NewIndexer(ctx, &milvus2.IndexerConfig{
 		ClientConfig: s.clientConfig,
 		Collection:   userCollectionName(userID),
 		Description:  fmt.Sprintf("User %d knowledge base", userID),
 		Embedding:    emb,
 		Vector: &milvus2.VectorConfig{
-			Dimension: int64(vectorDim), MetricType: milvus2.COSINE,
+			Dimension: int64(spec.Dimension), MetricType: milvus2.COSINE,
 			IndexBuilder: milvus2.NewHNSWIndexBuilder().WithM(16).WithEfConstruction(200),
 			VectorField:  "vector",
 		},
@@ -68,23 +90,25 @@ func (s *milvusVectorStore) getIndexer(ctx context.Context, userID uint, emb emb
 	if err != nil {
 		return nil, fmt.Errorf("创建 Milvus Indexer 失败: %w", err)
 	}
-	s.indexers[userID] = idx
+	s.mu.Lock()
+	s.indexers[key] = idx
+	s.mu.Unlock()
 	return idx, nil
 }
 
-func (s *milvusVectorStore) EnsureCollection(ctx context.Context, userID uint, emb embedding.Embedder, vectorDim int) error {
-	_, err := s.getIndexer(ctx, userID, emb, vectorDim)
+func (s *milvusVectorStore) EnsureCollection(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec) error {
+	_, err := s.getIndexer(ctx, userID, emb, spec)
 	return err
 }
 
-func (s *milvusVectorStore) Store(ctx context.Context, userID uint, docs []*schema.Document, emb embedding.Embedder, vectorDim int) error {
+func (s *milvusVectorStore) Store(ctx context.Context, userID uint, docs []*schema.Document, emb embedding.Embedder, spec EmbeddingSpec) error {
 	if len(docs) == 0 {
 		return fmt.Errorf("没有可写入的文档")
 	}
 	if err := prepareDocuments(userID, docs, false); err != nil {
 		return err
 	}
-	idx, err := s.getIndexer(ctx, userID, emb, vectorDim)
+	idx, err := s.getIndexer(ctx, userID, emb, spec)
 	if err != nil {
 		return err
 	}
@@ -97,10 +121,17 @@ func (s *milvusVectorStore) Store(ctx context.Context, userID uint, docs []*sche
 	return nil
 }
 
-func (s *milvusVectorStore) getRetriever(ctx context.Context, userID uint, emb embedding.Embedder, topK int) (retriever.Retriever, error) {
+func (s *milvusVectorStore) getRetriever(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec, topK int) (retriever.Retriever, error) {
+	key, err := newComponentCacheKey(userID, spec)
+	if err != nil {
+		return nil, err
+	}
+	unlock := s.lockUser(userID)
+	defer unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if r, ok := s.retrievers[userID]; ok {
+	r, ok := s.retrievers[key]
+	s.mu.Unlock()
+	if ok {
 		return r, nil
 	}
 	hybridMode := search_mode.NewHybrid(
@@ -108,19 +139,21 @@ func (s *milvusVectorStore) getRetriever(ctx context.Context, userID uint, emb e
 		&search_mode.SubRequest{VectorField: "vector", VectorType: retrieverMilvus.DenseVector, TopK: 20, MetricType: retrieverMilvus.COSINE, SearchParams: map[string]string{"ef": "200"}},
 		&search_mode.SubRequest{VectorField: "sparse_vector", VectorType: retrieverMilvus.SparseVector, TopK: 20, MetricType: retrieverMilvus.BM25},
 	)
-	r, err := retrieverMilvus.NewRetriever(ctx, &retrieverMilvus.RetrieverConfig{
+	r, err = retrieverMilvus.NewRetriever(ctx, &retrieverMilvus.RetrieverConfig{
 		ClientConfig: s.clientConfig, Collection: userCollectionName(userID), TopK: topK,
 		SearchMode: hybridMode, Embedding: emb, OutputFields: []string{"content", "metadata"},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("创建 Milvus Retriever 失败: %w", err)
 	}
-	s.retrievers[userID] = r
+	s.mu.Lock()
+	s.retrievers[key] = r
+	s.mu.Unlock()
 	return r, nil
 }
 
-func (s *milvusVectorStore) Retrieve(ctx context.Context, userID uint, query string, emb embedding.Embedder, topK int, sourceIDs []uint) ([]*schema.Document, error) {
-	r, err := s.getRetriever(ctx, userID, emb, topK)
+func (s *milvusVectorStore) Retrieve(ctx context.Context, userID uint, query string, emb embedding.Embedder, spec EmbeddingSpec, topK int, sourceIDs []uint) ([]*schema.Document, error) {
+	r, err := s.getRetriever(ctx, userID, emb, spec, topK)
 	if err != nil {
 		return nil, err
 	}
@@ -149,21 +182,36 @@ func (s *milvusVectorStore) DeleteBySourceID(ctx context.Context, userID uint, s
 	return nil
 }
 
+func (s *milvusVectorStore) clearUserCache(userID uint) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key := range s.indexers {
+		if key.userID == userID {
+			delete(s.indexers, key)
+		}
+	}
+	for key := range s.retrievers {
+		if key.userID == userID {
+			delete(s.retrievers, key)
+		}
+	}
+}
+
 func (s *milvusVectorStore) DropUserCollection(ctx context.Context, userID uint) error {
+	unlock := s.lockUser(userID)
+	defer unlock()
 	collName := userCollectionName(userID)
 	has, err := s.client.HasCollection(ctx, milvusclient.NewHasCollectionOption(collName))
 	if err != nil {
 		return fmt.Errorf("检查 Milvus Collection 失败: %w", err)
 	}
 	if !has {
+		s.clearUserCache(userID)
 		return nil
 	}
 	if err := s.client.DropCollection(ctx, milvusclient.NewDropCollectionOption(collName)); err != nil {
 		return fmt.Errorf("删除 Milvus Collection 失败: %w", err)
 	}
-	s.mu.Lock()
-	delete(s.indexers, userID)
-	delete(s.retrievers, userID)
-	s.mu.Unlock()
+	s.clearUserCache(userID)
 	return nil
 }

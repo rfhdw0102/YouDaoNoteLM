@@ -43,6 +43,19 @@
 - AC-07：全部新增测试使用 fake indexer/retriever 与函数注入，无外部服务。
 - AC-08：下列命令与本地提交；未执行 push/merge/deploy。
 
+## 独立审查修复（2026-12-16）
+
+| 发现 | 级别 | 修复 | 回归测试 |
+| --- | --- | --- | --- |
+| 1 Metadata 数字变 Double，Integer 过滤/删除失配 | High | ID 字段规范化为 int64，官方 payload 保持 IntegerValue | `TestPrepareDocumentsQdrantIDAndIntegerPayload` 实际调用 `qdrant.NewValueMap` 检查四种 ID payload |
+| 2 无 TLS，远程 API Key 可能明文 | High | 新增 `use_tls`/`QDRANT_USE_TLS`，配置与工厂双层拒绝远程 API Key + 明文 | `TestVectorStoreConfigValidation`、`TestNewVectorStoreSelection` |
+| 3 初始化失败导致全应用 Fatal | High | 失败时注入 unavailable store/retriever，仅 RAG 返回错误，移除非 RAG Fatal | `TestUnavailableVectorStoreAndRetrieverReturnErrors` |
+| 4 Upsert 异步导致提前 ready | Medium | Store 返回前按全部文档 ID 读取确认可见，失败则入库失败重试 | `TestQdrantStoreRequiresVisiblePoints` |
+| 5 Collection 不存在按 source 删除失败 | Medium | 删除前检查，缺失 Collection 幂等成功 | `TestQdrantDeleteMissingCollectionIsIdempotentAndClearsCache` |
+| 6 缓存忽略 Embedding 配置/维度 | Medium | 缓存键包含用户、配置内容哈希、维度；应用生成不含明文密钥的哈希身份 | `TestQdrantComponentCacheIncludesEmbeddingIdentityAndDimension`、`TestEmbeddingSpecIdentityTracksConfigAndDimension` |
+| 7 缺失 Collection 清理不清缓存 | Low | 幂等返回前清理该用户缓存；Drop 使用每用户锁避免并发重建 | `TestQdrantDeleteMissingCollectionIsIdempotentAndClearsCache` |
+| 8 全局 mutex 覆盖网络调用 | Low | 全局锁仅访问 map，网络创建使用每用户锁 | `TestQdrantPerUserLockDoesNotHoldGlobalMapLock` |
+
 ## 缺口
 
 | 类型 | 项目 | 原因 | 影响 | 开发可以做什么 | 阻塞后续 |
@@ -66,8 +79,12 @@
 
 未启动任何服务，未调用真实 Milvus/Qdrant，未修改生产配置，未迁移数据。
 
+## 审查修复验证结果
+
+仅对本次变更的 Go 文件运行 `gofmt -w`；`go vet ./...` 通过且无诊断；`go test -count=1 ./...` 全部通过（无缓存）；`go build -o server ./cmd/server` 通过；默认 Compose 为 8 个服务、Qdrant profile 为 9 个服务；`git diff --check` 通过。构建产物 `server` 已在提交前删除。
+
 ## 提交与推送
 
-- 提交信息：`refactor(T-002): ...`，正文含 `Unverified`。
-- SHA：见本地分支 `git log -1`（提交完成后由主 Agent 回填 TASK.md）。
+- 修复提交信息：`fix(T-002): ...`，正文含 `Unverified`。
+- SHA：见本地分支 `git log -1`（修复提交完成后由主 Agent 回填 TASK.md）。
 - 推送：未推送。合并：未合并。部署：未部署。

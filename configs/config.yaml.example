@@ -58,6 +58,7 @@ vector_store:
     host: "localhost"
     port: 6334
     api_key: ""  # 本地可留空；远程必须通过 QDRANT_API_KEY 环境变量注入
+    use_tls: false  # 远程端点（尤其携带 API Key）必须设为 true
 
 # Milvus 向量数据库配置（backend=milvus 时必填）
 milvus:

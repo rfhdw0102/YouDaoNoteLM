@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/cloudwego/eino/components/indexer"
 	"github.com/cloudwego/eino/components/retriever"
@@ -40,6 +42,18 @@ func (f *fakeRetriever) Retrieve(_ context.Context, query string, _ ...retriever
 func (f *fakeRetriever) GetType() string          { return "fake" }
 func (f *fakeRetriever) IsCallbacksEnabled() bool { return false }
 
+func testEmbeddingSpec() EmbeddingSpec {
+	return EmbeddingSpec{Identity: "provider/model/key-hash", Dimension: 3}
+}
+
+func testQdrantStore() *qdrantVectorStore {
+	return &qdrantVectorStore{
+		indexers:   make(map[componentCacheKey]indexer.Indexer),
+		retrievers: make(map[componentCacheKey]retriever.Retriever),
+		userLocks:  make(map[uint]*sync.Mutex),
+	}
+}
+
 func TestNewVectorStoreSelection(t *testing.T) {
 	if _, err := NewVectorStore(context.Background(), VectorStoreConfig{Backend: "unknown"}); err == nil {
 		t.Fatal("expected unsupported backend error")
@@ -49,6 +63,11 @@ func TestNewVectorStoreSelection(t *testing.T) {
 	}
 	if _, err := NewVectorStore(context.Background(), VectorStoreConfig{}); err == nil {
 		t.Fatal("empty backend must default to Milvus and reject empty address")
+	}
+	if _, err := NewVectorStore(context.Background(), VectorStoreConfig{
+		Backend: VectorStoreQdrant, QdrantHost: "qdrant.example.invalid", QdrantPort: 6334, QdrantAPIKey: "fictional",
+	}); err == nil {
+		t.Fatal("remote API key without TLS must fail fast at factory boundary")
 	}
 	store, err := NewVectorStore(context.Background(), VectorStoreConfig{
 		Backend: VectorStoreQdrant, QdrantHost: "localhost", QdrantPort: 6334,
@@ -61,7 +80,7 @@ func TestNewVectorStoreSelection(t *testing.T) {
 	}
 }
 
-func TestPrepareDocumentsQdrantIDAndMetadata(t *testing.T) {
+func TestPrepareDocumentsQdrantIDAndIntegerPayload(t *testing.T) {
 	docs := []*schema.Document{{Content: "a", MetaData: map[string]any{
 		"source_id": uint(3), "parent_block_id": uint(9), "child_index": 2,
 		"chapter_path": []any{"章", "节"},
@@ -72,8 +91,18 @@ func TestPrepareDocumentsQdrantIDAndMetadata(t *testing.T) {
 	if _, err := uuid.Parse(docs[0].ID); err != nil {
 		t.Fatalf("invalid UUID %q: %v", docs[0].ID, err)
 	}
-	if docs[0].MetaData["user_id"] != float64(7) || docs[0].MetaData["source_id"] != float64(3) {
-		t.Fatalf("unexpected metadata: %#v", docs[0].MetaData)
+	for key, want := range map[string]int64{"user_id": 7, "source_id": 3, "parent_block_id": 9, "child_index": 2} {
+		if got, ok := docs[0].MetaData[key].(int64); !ok || got != want {
+			t.Fatalf("%s should remain int64, got %T(%v)", key, docs[0].MetaData[key], docs[0].MetaData[key])
+		}
+	}
+	// 核对真正送入官方 Indexer 的 payload 类型，而不只检查适配器 map。
+	payload := qdrant.NewValueMap(map[string]any{"metadata": docs[0].MetaData})
+	fields := payload["metadata"].GetStructValue().Fields
+	for key, want := range map[string]int64{"user_id": 7, "source_id": 3, "parent_block_id": 9, "child_index": 2} {
+		if got := fields[key].GetIntegerValue(); got != want || fields[key].GetDoubleValue() != 0 {
+			t.Fatalf("payload %s is not IntegerValue %d: %v", key, want, fields[key])
+		}
 	}
 	firstID := docs[0].ID
 	other := []*schema.Document{{MetaData: map[string]any{"source_id": uint(3), "parent_block_id": uint(9), "child_index": 2}}}
@@ -85,6 +114,9 @@ func TestPrepareDocumentsQdrantIDAndMetadata(t *testing.T) {
 	}
 	if err := prepareDocuments(7, []*schema.Document{{MetaData: map[string]any{"bad": make(chan int)}}}, true); err == nil {
 		t.Fatal("expected unsupported metadata error before official component conversion")
+	}
+	if err := prepareDocuments(7, []*schema.Document{{MetaData: map[string]any{"source_id": 1.5}}}, true); err == nil {
+		t.Fatal("expected fractional source ID error")
 	}
 }
 
@@ -100,65 +132,140 @@ func TestPrepareDocumentsMilvusID(t *testing.T) {
 
 func TestQdrantStoreUsesOfficialInterfaceAndBatches(t *testing.T) {
 	idx := &fakeIndexer{}
-	store := &qdrantVectorStore{indexers: map[uint]indexer.Indexer{7: idx}}
+	spec := testEmbeddingSpec()
+	key, _ := newComponentCacheKey(7, spec)
+	store := testQdrantStore()
+	store.indexers[key] = idx
+	store.visiblePointCount = func(_ context.Context, _ string, ids []*qdrant.PointId) (int, error) { return len(ids), nil }
 	docs := make([]*schema.Document, 21)
 	for i := range docs {
 		docs[i] = &schema.Document{Content: fmt.Sprint(i), MetaData: map[string]any{"source_id": uint(3)}}
 	}
-	if err := store.Store(context.Background(), 7, docs, nil, 3); err != nil {
+	if err := store.Store(context.Background(), 7, docs, nil, spec); err != nil {
 		t.Fatal(err)
 	}
 	if idx.calls != 3 || len(idx.docs) != 21 {
 		t.Fatalf("expected 3 batches / 21 docs, got %d / %d", idx.calls, len(idx.docs))
 	}
-	if err := store.Store(context.Background(), 7, nil, nil, 3); err == nil {
+	if err := store.Store(context.Background(), 7, nil, nil, spec); err == nil {
 		t.Fatal("expected empty input error")
 	}
 }
 
-func TestQdrantStoreFailurePaths(t *testing.T) {
-	want := errors.New("upsert failed")
-	idx := &fakeIndexer{err: want}
-	store := &qdrantVectorStore{indexers: map[uint]indexer.Indexer{7: idx}}
-	err := store.Store(context.Background(), 7, []*schema.Document{{Content: "a"}}, nil, 3)
-	if !errors.Is(err, want) {
+func TestQdrantStoreRequiresVisiblePoints(t *testing.T) {
+	spec := testEmbeddingSpec()
+	key, _ := newComponentCacheKey(7, spec)
+	store := testQdrantStore()
+	store.indexers[key] = &fakeIndexer{}
+	store.visiblePointCount = func(context.Context, string, []*qdrant.PointId) (int, error) { return 0, nil }
+	err := store.Store(context.Background(), 7, []*schema.Document{{Content: "a"}}, nil, spec)
+	if err == nil {
+		t.Fatal("source must not be marked ready when points are not visible")
+	}
+	want := errors.New("visibility failed")
+	store.visiblePointCount = func(context.Context, string, []*qdrant.PointId) (int, error) { return 0, want }
+	if err := store.Store(context.Background(), 7, []*schema.Document{{Content: "a"}}, nil, spec); !errors.Is(err, want) {
+		t.Fatalf("expected visibility error, got %v", err)
+	}
+}
+
+func TestQdrantStoreAndRetrieveFailurePaths(t *testing.T) {
+	spec := testEmbeddingSpec()
+	key, _ := newComponentCacheKey(7, spec)
+	want := errors.New("backend failed")
+	store := testQdrantStore()
+	store.indexers[key] = &fakeIndexer{err: want}
+	store.visiblePointCount = func(_ context.Context, _ string, ids []*qdrant.PointId) (int, error) { return len(ids), nil }
+	if err := store.Store(context.Background(), 7, []*schema.Document{{Content: "a"}}, nil, spec); !errors.Is(err, want) {
 		t.Fatalf("expected wrapped store failure, got %v", err)
 	}
 	r := &fakeRetriever{err: want}
-	store.retrievers = map[uint]retriever.Retriever{7: r}
-	if _, err := store.Retrieve(context.Background(), 7, "q", nil, 5, nil); !errors.Is(err, want) {
+	store.retrievers[key] = r
+	if _, err := store.Retrieve(context.Background(), 7, "q", nil, spec, 5, nil); !errors.Is(err, want) {
 		t.Fatalf("expected wrapped retrieve failure, got %v", err)
 	}
 }
 
 func TestQdrantRetrieveFlattensMetadata(t *testing.T) {
+	spec := testEmbeddingSpec()
+	key, _ := newComponentCacheKey(7, spec)
 	r := &fakeRetriever{docs: []*schema.Document{{ID: uuid.NewString(), Content: "answer", MetaData: map[string]any{
-		"metadata": map[string]any{"source_id": float64(3), "parent_block_id": float64(9)},
+		"metadata": map[string]any{"source_id": int64(3), "parent_block_id": int64(9)},
 	}}}}
-	store := &qdrantVectorStore{retrievers: map[uint]retriever.Retriever{7: r}}
-	docs, err := store.Retrieve(context.Background(), 7, "q", nil, 5, []uint{3})
+	store := testQdrantStore()
+	store.retrievers[key] = r
+	docs, err := store.Retrieve(context.Background(), 7, "q", nil, spec, 5, []uint{3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if docs[0].MetaData["source_id"] != float64(3) || r.query != "q" {
+	if docs[0].MetaData["source_id"] != int64(3) || r.query != "q" {
 		t.Fatalf("metadata not flattened: %#v", docs[0].MetaData)
+	}
+}
+
+func TestQdrantComponentCacheIncludesEmbeddingIdentityAndDimension(t *testing.T) {
+	store := testQdrantStore()
+	specs := []EmbeddingSpec{
+		{Identity: "model-a", Dimension: 3},
+		{Identity: "model-b", Dimension: 3},
+		{Identity: "model-a", Dimension: 4},
+	}
+	indexers := make([]*fakeIndexer, len(specs))
+	retrievers := make([]*fakeRetriever, len(specs))
+	for i, spec := range specs {
+		key, err := newComponentCacheKey(7, spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		indexers[i] = &fakeIndexer{}
+		retrievers[i] = &fakeRetriever{}
+		store.indexers[key] = indexers[i]
+		store.retrievers[key] = retrievers[i]
+	}
+	for i, spec := range specs {
+		idx, err := store.getIndexer(context.Background(), 7, nil, spec)
+		if err != nil || idx != indexers[i] {
+			t.Fatalf("indexer cache mismatch for %+v: %v", spec, err)
+		}
+		r, err := store.getRetriever(context.Background(), 7, nil, spec, 5)
+		if err != nil || r != retrievers[i] {
+			t.Fatalf("retriever cache mismatch for %+v: %v", spec, err)
+		}
+	}
+	if _, err := store.getIndexer(context.Background(), 7, nil, EmbeddingSpec{Dimension: 3}); err == nil {
+		t.Fatal("expected missing identity error")
+	}
+}
+
+func TestQdrantPerUserLockDoesNotHoldGlobalMapLock(t *testing.T) {
+	store := testQdrantStore()
+	unlock := store.lockUser(7)
+	defer unlock()
+	done := make(chan struct{})
+	go func() {
+		unlockOther := store.lockUser(8)
+		unlockOther()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("different user blocked by global mutex")
 	}
 }
 
 func TestQdrantDeleteSourceAndUser(t *testing.T) {
 	var deleteReq *qdrant.DeletePoints
 	var dropped string
-	store := &qdrantVectorStore{
-		indexers: map[uint]indexer.Indexer{7: &fakeIndexer{}},
-		deletePoints: func(_ context.Context, req *qdrant.DeletePoints) error {
-			deleteReq = req
-			return nil
-		},
-		collectionExists: func(context.Context, string) (bool, error) { return true, nil },
-		deleteCollection: func(_ context.Context, collection string) error {
-			dropped = collection
-			return nil
-		},
+	store := testQdrantStore()
+	store.deletePoints = func(_ context.Context, req *qdrant.DeletePoints) error {
+		deleteReq = req
+		return nil
+	}
+	store.collectionExists = func(context.Context, string) (bool, error) { return true, nil }
+	store.deleteCollection = func(_ context.Context, collection string) error {
+		dropped = collection
+		return nil
 	}
 	if err := store.DeleteBySourceID(context.Background(), 7, 3); err != nil {
 		t.Fatal(err)
@@ -169,30 +276,42 @@ func TestQdrantDeleteSourceAndUser(t *testing.T) {
 	if err := store.DropUserCollection(context.Background(), 7); err != nil {
 		t.Fatal(err)
 	}
-	if dropped != "user_7_chunks" || len(store.indexers) != 0 {
-		t.Fatalf("collection not dropped/cache not cleared: %q %#v", dropped, store.indexers)
+	if dropped != "user_7_chunks" {
+		t.Fatalf("unexpected dropped collection: %q", dropped)
+	}
+}
+
+func TestQdrantDeleteMissingCollectionIsIdempotentAndClearsCache(t *testing.T) {
+	store := testQdrantStore()
+	store.indexers[componentCacheKey{userID: 7, identity: "a", dim: 3}] = &fakeIndexer{}
+	store.retrievers[componentCacheKey{userID: 7, identity: "a", dim: 3}] = &fakeRetriever{}
+	store.collectionExists = func(context.Context, string) (bool, error) { return false, nil }
+	store.deletePoints = func(context.Context, *qdrant.DeletePoints) error {
+		t.Fatal("must not delete points from a missing collection")
+		return nil
+	}
+	if err := store.DeleteBySourceID(context.Background(), 7, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DropUserCollection(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.indexers) != 0 || len(store.retrievers) != 0 {
+		t.Fatalf("missing collection must clear caches: %#v %#v", store.indexers, store.retrievers)
 	}
 }
 
 func TestQdrantDeleteFailure(t *testing.T) {
 	want := errors.New("delete failed")
-	store := &qdrantVectorStore{
-		collectionExists: func(context.Context, string) (bool, error) { return true, nil },
-		deletePoints:     func(context.Context, *qdrant.DeletePoints) error { return want },
-		deleteCollection: func(context.Context, string) error { return want },
-	}
+	store := testQdrantStore()
+	store.collectionExists = func(context.Context, string) (bool, error) { return true, nil }
+	store.deletePoints = func(context.Context, *qdrant.DeletePoints) error { return want }
+	store.deleteCollection = func(context.Context, string) error { return want }
 	if err := store.DeleteBySourceID(context.Background(), 7, 3); !errors.Is(err, want) {
 		t.Fatalf("expected source delete failure, got %v", err)
 	}
 	if err := store.DropUserCollection(context.Background(), 7); !errors.Is(err, want) {
 		t.Fatalf("expected user delete failure, got %v", err)
-	}
-}
-
-func TestQdrantDropMissingCollectionIsIdempotent(t *testing.T) {
-	store := &qdrantVectorStore{collectionExists: func(context.Context, string) (bool, error) { return false, nil }}
-	if err := store.DropUserCollection(context.Background(), 7); err != nil {
-		t.Fatalf("missing collection should be a no-op: %v", err)
 	}
 }
 
@@ -206,5 +325,16 @@ func TestQdrantFilterUsesNestedSourceIDs(t *testing.T) {
 	}
 	if qdrantRetrieveFilter(nil) != nil {
 		t.Fatal("empty source IDs must not add a filter")
+	}
+}
+
+func TestUnavailableVectorStoreAndRetrieverReturnErrors(t *testing.T) {
+	want := errors.New("vector store unavailable")
+	store := NewUnavailableVectorStore(want)
+	if err := store.EnsureCollection(context.Background(), 7, nil, testEmbeddingSpec()); !errors.Is(err, want) {
+		t.Fatalf("expected unavailable error, got %v", err)
+	}
+	if _, err := NewUnavailableRetriever(want).Retrieve(context.Background(), &RetrieveRequest{}); !errors.Is(err, want) {
+		t.Fatalf("expected unavailable retrieval error, got %v", err)
 	}
 }

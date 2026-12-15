@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"net"
+	"strings"
 	"time"
 )
 
@@ -87,6 +89,9 @@ func (c *Config) Validate() error {
 		if c.VectorStore.Qdrant.Port == 0 {
 			return fmt.Errorf("vector_store.qdrant.port 不能为空")
 		}
+		if c.VectorStore.Qdrant.APIKey != "" && !c.VectorStore.Qdrant.UseTLS && !isLoopbackHost(c.VectorStore.Qdrant.Host) {
+			return fmt.Errorf("远程 Qdrant 使用 API Key 时必须启用 vector_store.qdrant.use_tls")
+		}
 	default:
 		return fmt.Errorf("vector_store.backend 仅支持 milvus 或 qdrant")
 	}
@@ -163,6 +168,16 @@ type QdrantConfig struct {
 	Host   string `mapstructure:"host"`
 	Port   int    `mapstructure:"port"`
 	APIKey string `mapstructure:"api_key"`
+	UseTLS bool   `mapstructure:"use_tls"`
+}
+
+func isLoopbackHost(host string) bool {
+	host = strings.Trim(strings.TrimSpace(host), "[]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // SecurityConfig 安全配置

@@ -8,14 +8,13 @@ import (
 	"YoudaoNoteLm/internal/repository"
 	"YoudaoNoteLm/pkg/logger"
 
-	"github.com/cloudwego/eino/components/embedding"
 	"github.com/cloudwego/eino/schema"
 	"go.uber.org/zap"
 )
 
 // embedderProvider 根据 userID 获取对应的 Embedder
 // 返回: embedder, vectorDim, error
-type embedderProvider func(ctx context.Context, userID uint) (embedding.Embedder, int, error)
+type embedderProvider func(ctx context.Context, userID uint) (EmbeddingSpec, error)
 
 // IngestionService 入库服务接口
 type IngestionService interface {
@@ -141,12 +140,12 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 		}
 	}
 
-	// 9. 获取 Embedder
+	// 9. 获取 Embedding 配置身份与维度
 	logger.Info("准备向量化入库",
 		zap.Uint("source_id", sourceID),
 		zap.Int("chunk_count", len(enhancedDocs)),
 	)
-	embedder, vectorDim, err := s.embedderProvider(ctx, source.UserID)
+	embeddingSpec, err := s.embedderProvider(ctx, source.UserID)
 	if err != nil {
 		errMsg := "获取 Embedder 失败: " + err.Error()
 		logger.Error(errMsg, zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID))
@@ -155,7 +154,7 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	}
 
 	// 10. 确保用户的向量 Collection 存在
-	if err := s.einoIndexer.EnsureCollection(ctx, source.UserID, embedder, vectorDim); err != nil {
+	if err := s.einoIndexer.EnsureCollection(ctx, source.UserID, embeddingSpec.Embedder, embeddingSpec); err != nil {
 		errMsg := "确保向量 Collection 失败: " + err.Error()
 		logger.Error(errMsg, zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID))
 		s.updateFailedStatus(sourceID, errMsg)
@@ -165,7 +164,7 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	// 11. 写入 向量库（Indexer 内置 Embedding，自动完成向量化）
 	logger.Info("写入 向量库", zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID), zap.Int("doc_count", len(enhancedDocs)))
 	if err := s.retry(func() error {
-		return s.einoIndexer.Store(ctx, source.UserID, enhancedDocs, embedder, vectorDim)
+		return s.einoIndexer.Store(ctx, source.UserID, enhancedDocs, embeddingSpec.Embedder, embeddingSpec)
 	}); err != nil {
 		errMsg := "写入 向量库失败: " + err.Error()
 		logger.Error(errMsg, zap.Uint("source_id", sourceID))

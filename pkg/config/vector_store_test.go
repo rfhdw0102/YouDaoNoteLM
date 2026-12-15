@@ -30,6 +30,20 @@ func TestVectorStoreConfigValidation(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("Qdrant must not require Milvus: %v", err)
 	}
+	cfg.VectorStore.Qdrant.APIKey = "fictional"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("remote API key without TLS must fail fast")
+	}
+	cfg.VectorStore.Qdrant.UseTLS = true
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("remote API key with TLS: %v", err)
+	}
+	cfg.VectorStore.Qdrant.Host = "127.0.0.1"
+	cfg.VectorStore.Qdrant.UseTLS = false
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("loopback API key may use local plaintext: %v", err)
+	}
+	cfg.VectorStore.Qdrant.Host = "localhost"
 	cfg.VectorStore.Qdrant.Port = 0
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("expected missing Qdrant port error")

@@ -21,10 +21,12 @@ import (
 	"YoudaoNoteLm/pkg/logger"
 	"YoudaoNoteLm/pkg/utils"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -55,6 +57,17 @@ type App struct {
 
 func vectorStoreInitContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 10*time.Second)
+}
+
+// newEmbeddingSpec 用配置内容哈希作为缓存身份，密钥不进入缓存键明文。
+func newEmbeddingSpec(cfg *entity.UserConfig, embedder embedding.Embedder) rag.EmbeddingSpec {
+	spec := rag.EmbeddingSpec{Embedder: embedder}
+	if cfg.Dimensions != nil {
+		spec.Dimension = *cfg.Dimensions
+	}
+	identity := strings.Join([]string{cfg.Provider, cfg.APIURL, cfg.Model, cfg.APIKey, cfg.ExtraConfig}, "\x00")
+	spec.Identity = fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))
+	return spec
 }
 
 // NewApp 创建应用。
@@ -259,15 +272,19 @@ func (a *App) initDependencies() {
 
 	// 创建 RAGRetriever
 	parentBlockRepo := repository.NewParentBlockRepository(a.mysqlDB)
-	retrieverEmbedderProvider := func(ctx context.Context, userID uint) (embedding.Embedder, error) {
+	retrieverEmbedderProvider := func(ctx context.Context, userID uint) (rag.EmbeddingSpec, error) {
 		cfg, err := configSvc.GetUserConfig(userID, "embedding")
 		if err != nil {
-			return nil, fmt.Errorf("获取 Embedding 配置失败: %w", err)
+			return rag.EmbeddingSpec{}, fmt.Errorf("获取 Embedding 配置失败: %w", err)
 		}
 		if cfg == nil {
-			return nil, bizerrors.ErrEmbeddingNotConfigured
+			return rag.EmbeddingSpec{}, bizerrors.ErrEmbeddingNotConfigured
 		}
-		return rag.NewEmbedderFromConfig(ctx, cfg)
+		embedder, err := rag.NewEmbedderFromConfig(ctx, cfg)
+		if err != nil {
+			return rag.EmbeddingSpec{}, err
+		}
+		return newEmbeddingSpec(cfg, embedder), nil
 	}
 
 	// 创建 EinoRetrieverWrapper 用于检索
@@ -279,7 +296,8 @@ func (a *App) initDependencies() {
 		return configSvc.GetRerankerService(userID)
 	}
 
-	ragRetriever, err := rag.NewEinoRetrieverWrapper(
+	var ragRetriever rag.RAGRetriever
+	ragRetriever, err = rag.NewEinoRetrieverWrapper(
 		retrieverCtx,
 		a.vectorStore,
 		parentBlockRepo,
@@ -289,10 +307,13 @@ func (a *App) initDependencies() {
 		rerankerProvider,
 	)
 	if err != nil {
-		logger.Fatal("EinoRetrieverWrapper 初始化失败", zap.Error(err))
+		logger.Warn("RAG retriever unavailable, non-RAG features continue", zap.Error(err))
+		a.ragRetriever = rag.NewUnavailableRetriever(err)
+	} else {
+		a.ragRetriever = ragRetriever
 	}
-	a.ragRetriever = ragRetriever
-	logger.Info("RAGRetriever 初始化成功")
+	ragRetriever = a.ragRetriever
+	logger.Info("RAGRetriever 初始化完成")
 
 	// 创建用户配置服务
 	userCfgSvc := service.NewUserConfigService(userConfigRepo, llmConfigRepo, configSvc, a.cfg.Security.EncryptionKey)
@@ -373,32 +394,29 @@ func (a *App) initIngestionService(sourceRepo repository.SourceRepository, confi
 	// 创建后端无关的 VectorStore，入库与检索共享连接及用户缓存
 	store, err := rag.NewVectorStore(ctx, rag.VectorStoreConfig{Backend: a.cfg.VectorStore.Backend, MilvusAddress: a.cfg.Milvus.GetAddress(),
 		QdrantHost: a.cfg.VectorStore.Qdrant.Host, QdrantPort: a.cfg.VectorStore.Qdrant.Port,
-		QdrantAPIKey: a.cfg.VectorStore.Qdrant.APIKey,
+		QdrantAPIKey: a.cfg.VectorStore.Qdrant.APIKey, QdrantUseTLS: a.cfg.VectorStore.Qdrant.UseTLS,
 	})
 	if err != nil {
-		logger.Warn("init vector store failed", zap.Error(err))
-		return nil
+		logger.Warn("init vector store failed, RAG features disabled", zap.Error(err))
+		a.vectorStore = rag.NewUnavailableVectorStore(err)
 	}
-	a.vectorStore = store
+	if err == nil {
+		a.vectorStore = store
+	}
 
-	// 创建 EmbedderProvider：通过 ConfigService 创建
-	embedderProvider := func(ctx context.Context, userID uint) (embedding.Embedder, int, error) {
+	embedderProvider := func(ctx context.Context, userID uint) (rag.EmbeddingSpec, error) {
 		cfg, err := configSvc.GetUserConfig(userID, "embedding")
 		if err != nil {
-			return nil, 0, fmt.Errorf("获取 Embedding 配置失败: %w", err)
+			return rag.EmbeddingSpec{}, fmt.Errorf("获取 Embedding 配置失败: %w", err)
 		}
 		if cfg == nil {
-			return nil, 0, bizerrors.ErrEmbeddingNotConfigured
+			return rag.EmbeddingSpec{}, bizerrors.ErrEmbeddingNotConfigured
 		}
 		embedder, err := rag.NewEmbedderFromConfig(ctx, cfg)
 		if err != nil {
-			return nil, 0, err
+			return rag.EmbeddingSpec{}, err
 		}
-		vectorDim := 0
-		if cfg.Dimensions != nil {
-			vectorDim = *cfg.Dimensions
-		}
-		return embedder, vectorDim, nil
+		return newEmbeddingSpec(cfg, embedder), nil
 	}
 
 	parentRepo := repository.NewParentBlockRepository(a.mysqlDB)

@@ -57,6 +57,7 @@ vector_store:
     host: "qdrant"
     port: 6334
     api_key: ""  # 由 QDRANT_API_KEY 环境变量覆盖
+    use_tls: false  # 远程端点必须启用，可由 QDRANT_USE_TLS 覆盖
 
 # Milvus 向量数据库配置（backend=milvus 时必填）
 milvus:
