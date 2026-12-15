@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, MessageSquare, Trash2, Loader2,
-  ChevronDown, Sparkles, Edit3, X, Copy, Check,
+  ChevronDown, ChevronRight, Sparkles, Edit3, X, Copy, Check,
   Bot, Settings, BookOpen, ArrowLeft
 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { visit } from 'unist-util-visit';
 import { useNotebookStore } from '../../stores/useNotebookStore';
+import { normalizeConversationTitle } from '../../stores/conversationTitle';
 import { cn } from '../../utils/cn';
 import { listLLMConfigs } from '../../api/userConfig';
 import type { UserLLMConfig } from '../../api/userConfig';
@@ -381,6 +382,7 @@ export default function ChatPanel({
 
   const notebook = notebooks.find((n) => n.id === currentNotebookId);
   const conversation = notebook?.conversations.find((c) => c.id === currentConversationId);
+  const conversationTitle = normalizeConversationTitle(conversation?.title);
 
   const [input, setInput] = useState('');
   const [showConvList, setShowConvList] = useState(false);
@@ -585,6 +587,16 @@ export default function ChatPanel({
           <span className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full bg-rd-blue-soft text-rd-blue text-[11px] flex-shrink-0">
             <BookOpen size={11} /> {sourcesCount} 个来源
           </span>
+          {conversation && (
+            <span
+              className="flex items-center gap-1 min-w-0 text-xs text-rd-muted"
+              title={`当前会话：${conversationTitle}`}
+              data-testid="current-conversation-title"
+            >
+              <ChevronRight size={12} className="flex-shrink-0 text-rd-muted/70" />
+              <span className="truncate max-w-[200px] text-rd-ink-2 font-medium">{conversationTitle}</span>
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2 flex-shrink-0">
@@ -650,12 +662,12 @@ export default function ChatPanel({
                             className="flex-1 text-xs bg-transparent outline-none border-b border-rd-blue"
                           />
                         ) : (
-                          <span className="flex-1 text-xs truncate">{conv.title}</span>
+                          <span className="flex-1 text-xs truncate">{normalizeConversationTitle(conv.title)}</span>
                         )}
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleStartRenameConv(conv.id, conv.title);
+                            handleStartRenameConv(conv.id, normalizeConversationTitle(conv.title));
                           }}
                           className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-bg-active transition-all cursor-pointer"
                         >
