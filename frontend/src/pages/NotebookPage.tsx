@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Edit3, MoreHorizontal, BookOpen } from 'lucide-react';
+import { ArrowLeft, Edit3, BookOpen } from 'lucide-react';
 import { useNotebookStore } from '../stores/useNotebookStore';
 import { getErrorMessage } from '../utils/error';
 import SourcesPanel from '../components/notebook/SourcesPanel';
@@ -114,7 +114,7 @@ export default function NotebookPage() {
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="rd h-full flex flex-col bg-rd-canvas text-rd-ink">
       {/* Notebook title bar */}
-      <div className="h-[52px] flex items-center gap-2.5 px-4 bg-rd-sheet border-b border-rd-line flex-shrink-0">
+      <div className="h-10 flex items-center gap-2 px-3 bg-transparent flex-shrink-0">
         <button
           onClick={() => navigate('/')}
           className="p-1.5 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer"
@@ -146,10 +146,6 @@ export default function NotebookPage() {
         <span className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full bg-rd-blue-soft text-rd-blue text-[11px]">
           <BookOpen size={11} /> {notebook.sources.length} 个来源
         </span>
-        <div className="flex-1" />
-        <button className="p-1.5 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer" aria-label="更多">
-          <MoreHorizontal size={16} />
-        </button>
       </div>
 
       {/* Three columns: 2.5 : 5 : 2.5（可拖拽，默认 25% / 50% / 25%），12px 栏间距 */}
