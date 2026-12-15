@@ -21,6 +21,13 @@ import { onEvidenceEvent } from '../../utils/evidenceBus';
 
 type SourceFilter = 'all' | 'file' | 'data' | 'url' | 'audio';
 
+/** 左栏唯一输入框的两种模式：已有来源（本地过滤） / 网址 · 联网（URL 导入或关键词联网搜索） */
+type SourceInputMode = 'search' | 'web';
+
+const SOURCE_FILTERS: [SourceFilter, string][] = [
+  ['all', '全部'], ['file', '文档'], ['data', '数据'], ['url', '网页'], ['audio', '音频'],
+];
+
 interface SourcesPanelProps {
   /** 由父级控制的引用来源高亮（可选）；未传时使用内部事件桥状态 */
   citedSourceId?: string;
@@ -60,8 +67,10 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
   } = useNotebookStore();
   const notebook = getCurrentNotebook();
 
-  const [searchQuery, setSearchQuery] = useState('');
+  // 模式切换 + 单输入框：空笔记本默认联网，有来源默认已有来源；切换/删空后回到对应默认
+  const [inputMode, setInputMode] = useState<SourceInputMode | null>(null);
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const uploadBtnRef = useRef<HTMLButtonElement>(null);
   const [hoveredSourceId, setHoveredSourceId] = useState<string | undefined>();
   const activeSourceId = citedSourceId ?? hoveredSourceId;
   const [showImportModal, setShowImportModal] = useState(false);
@@ -127,11 +136,14 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
     }
     if (event.type === 'locate') {
       if (!event.sourceId) {
+        // 次要快捷入口：定位并聚焦左栏添加入口
         setHoveredSourceId(undefined);
+        uploadBtnRef.current?.focus();
+        uploadBtnRef.current?.scrollIntoView({ block: 'nearest' });
         return;
       }
       setHoveredSourceId(event.sourceId);
-      setSearchQuery('');
+      setImportInput('');
       setSourceFilter('all');
       setExpandedVectorized(true);
       setExpandedUnvectorized(true);
@@ -173,6 +185,10 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
 
   if (!notebook || !currentNotebookId) return null;
 
+  // 空笔记本默认「网址 · 联网」，有来源默认「已有来源」；用户手动切换后以其选择为准
+  const mode: SourceInputMode = inputMode ?? (notebook.sources.length === 0 ? 'web' : 'search');
+  const searchQuery = mode === 'search' ? importInput : '';
+  const isEmptyFiltered = Boolean(searchQuery.trim()) || sourceFilter !== 'all';
   const filteredSources = notebook.sources.filter((s) => {
     const q = searchQuery.trim().toLowerCase();
     const matchesQuery = !q || s.name.toLowerCase().includes(q);
@@ -304,6 +320,8 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
   const isUrl = (text: string) => /^https?:\/\/\S+$/.test(text.trim());
 
   const handleImportInputKeyDown = async (e: React.KeyboardEvent) => {
+    // 已有来源模式：输入即本地过滤，不请求网络
+    if (mode === 'search') return;
     if (e.key === 'Enter' && importInput.trim()) {
       if (isUrl(importInput)) {
         // URL import via API
@@ -645,43 +663,99 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
   // ---- Main Panel ----
   return (
     <div className="rd h-full flex flex-col bg-rd-rail text-rd-ink">
-      {/* Header */}
-      <div className="flex items-center justify-between px-3.5 py-3 border-b border-rd-line flex-shrink-0 bg-rd-sheet">
+      {/* Header（52px，与中/右栏对齐）：标题 + 数量 + 唯一主入口「添加来源」上传图标 */}
+      <div className="h-[52px] flex items-center justify-between pl-4 pr-3 border-b border-rd-line flex-shrink-0 bg-rd-sheet">
         <div className="flex items-center gap-2">
-          <h3 className="text-[11px] font-semibold tracking-[0.04em] text-rd-muted uppercase">证据架</h3>
-          <span className="font-mono text-[10px] text-rd-muted bg-rd-hover rounded-full px-1.5 py-px">{notebook.sources.length}</span>
+          <h3 className="text-[11.5px] font-semibold tracking-[0.06em] text-rd-muted uppercase">证据架</h3>
+          <span className="font-mono text-[10px] text-rd-muted bg-rd-sheet border border-rd-line rounded-full px-1.5 py-px">{notebook.sources.length}</span>
         </div>
-        <button onClick={() => setShowImportModal(true)} className="p-1.5 rounded-lg text-rd-blue hover:bg-rd-blue-soft transition-colors cursor-pointer" aria-label="添加资料">
+        <button
+          ref={uploadBtnRef}
+          data-evidence-upload
+          onClick={() => setShowImportModal(true)}
+          className="w-[30px] h-[30px] grid place-items-center rounded-lg text-rd-blue hover:bg-rd-blue-soft transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rd-blue"
+          aria-label="添加来源"
+          title="添加来源"
+        >
           <Upload size={16} />
         </button>
       </div>
 
-      {/* 类型筛选 */}
-      <div className="flex gap-1 px-2.5 pt-2.5 pb-1.5 flex-wrap flex-shrink-0">
-        {([
-          ['all', '全部'], ['file', '文档'], ['data', '数据'], ['url', '网页'], ['audio', '音频'],
-        ] as [SourceFilter, string][]).map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setSourceFilter(key)}
-            className={cn(
-              'text-[10.5px] text-rd-muted px-[7px] py-[3px] rounded-full cursor-pointer transition-colors',
-              sourceFilter === key ? 'bg-rd-sheet text-rd-blue shadow-[0_1px_3px_rgba(19,23,34,0.08)]' : 'hover:text-rd-ink'
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Search/URL input */}
-      <div className="px-3 py-2 border-b border-rd-line flex-shrink-0">
-        <div className="relative">
-          <Globe size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-rd-muted" />
-          <input type="text" placeholder="输入网址导入，或关键词智能搜索..." value={importInput} onChange={(e) => setImportInput(e.target.value)} onKeyDown={handleImportInputKeyDown}
-            className="w-full h-8 pl-8 pr-7 rounded-lg bg-rd-sheet border border-rd-line text-xs text-rd-ink placeholder:text-rd-muted focus:border-rd-blue focus:outline-none" />
-          {importInput && <button onClick={() => setImportInput('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-rd-muted hover:text-rd-ink cursor-pointer"><X size={12} /></button>}
+      {/* 模式切换 + 单输入框：已有来源（本地过滤） / 网址 · 联网（URL 导入或关键词联网搜索） */}
+      <div className="px-3 pt-2.5 pb-3 border-b border-rd-line flex-shrink-0 space-y-2">
+        <div
+          role="group"
+          aria-label="左栏输入模式"
+          className="flex gap-0.5 p-[3px] bg-rd-sheet border border-rd-line rounded-[9px]"
+        >
+          {([
+            ['search', '已有来源', Search],
+            ['web', '网址 · 联网', Globe],
+          ] as [SourceInputMode, string, typeof Search][]).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setInputMode(key)}
+              aria-pressed={mode === key}
+              className={cn(
+                'flex-1 h-[26px] rounded-md text-[10.5px] flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition-colors',
+                mode === key
+                  ? 'bg-rd-blue-soft text-rd-blue font-semibold'
+                  : 'text-rd-muted hover:text-rd-ink'
+              )}
+            >
+              <Icon size={12} /> {label}
+            </button>
+          ))}
         </div>
+
+        <div className="relative">
+          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-rd-muted">
+            {mode === 'search' ? <Search size={14} /> : <Globe size={14} />}
+          </span>
+          <input
+            type="text"
+            value={importInput}
+            onChange={(e) => setImportInput(e.target.value)}
+            onKeyDown={handleImportInputKeyDown}
+            placeholder={mode === 'search' ? '搜索已有来源…' : '粘贴网址，或输入关键词联网搜索…'}
+            aria-label={mode === 'search' ? '搜索已有来源' : '粘贴网址或联网搜索'}
+            className="w-full h-[38px] pl-8 pr-9 rounded-[10px] bg-rd-sheet border border-rd-line text-xs text-rd-ink placeholder:text-rd-muted focus:border-rd-blue focus:outline-none"
+          />
+          {importInput ? (
+            <button
+              type="button"
+              onClick={() => setImportInput('')}
+              aria-label="清空输入"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-rd-muted hover:text-rd-ink cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          ) : (
+            <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[10px] text-rd-muted bg-rd-sheet border border-rd-line rounded px-1.5 py-px">⏎</kbd>
+          )}
+        </div>
+
+        {notebook.sources.length > 0 && (
+          <div role="group" aria-label="来源类型筛选" className="flex gap-1 pt-0.5 flex-wrap">
+            {SOURCE_FILTERS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setSourceFilter(key)}
+                aria-pressed={sourceFilter === key}
+                className={cn(
+                  'text-[10.5px] px-2 py-[3px] rounded-full cursor-pointer transition-colors',
+                  sourceFilter === key
+                    ? 'bg-rd-sheet text-rd-blue font-semibold shadow-[0_1px_3px_rgba(19,23,34,0.08)]'
+                    : 'text-rd-muted hover:text-rd-ink'
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Search results dropdown */}
         {isSearchPanelOpen && (
@@ -831,11 +905,6 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
           </div>
         )}
 
-        <div className="relative">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-rd-muted" />
-          <input type="text" placeholder="搜索已有来源..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-7 pl-8 pr-3 rounded-md bg-rd-canvas border border-rd-line text-xs text-rd-ink placeholder:text-rd-muted focus:border-rd-blue focus:outline-none" />
-        </div>
         {notebook.sources.length > 0 && (
           <div className="flex items-center justify-end gap-2">
             {selectedUnvectorizedCount > 0 && (
@@ -1132,26 +1201,40 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
 
           {/* Empty state */}
           {filteredSources.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-12 px-6 text-center text-rd-muted">
-              <Upload size={30} className="mb-3 opacity-40" />
-              <p className="text-xs font-medium text-rd-ink-2">
-                {searchQuery || sourceFilter !== 'all' ? '没有匹配的来源' : '这个笔记本还没有资料'}
-              </p>
-              <p className="text-[11px] mt-1 leading-relaxed">
-                {searchQuery || sourceFilter !== 'all' ? '试试清除搜索或切换类型筛选。' : '从本地、有道云笔记或网页添加第一个来源，然后开始对话。'}
-              </p>
-              <button onClick={() => setShowImportModal(true)} className="mt-3 text-xs text-rd-blue hover:underline cursor-pointer">添加资料</button>
-            </div>
+            isEmptyFiltered ? (
+              <div className="flex flex-col items-center justify-center py-12 px-6 text-center text-rd-muted">
+                <Search size={28} className="mb-3 opacity-40" />
+                <p className="text-xs font-medium text-rd-ink-2">没有匹配的来源</p>
+                <p className="text-[11px] mt-1 leading-relaxed">试试换个关键词或切换类型筛选。</p>
+                <button
+                  type="button"
+                  onClick={() => { setImportInput(''); setSourceFilter('all'); }}
+                  className="mt-3 text-[11.5px] font-medium text-rd-blue hover:underline cursor-pointer"
+                >
+                  清除搜索
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-12 px-6 text-center text-rd-muted">
+                <div className="w-12 h-12 rounded-[14px] bg-rd-sheet border border-rd-line grid place-items-center text-rd-muted mb-3.5">
+                  <Upload size={20} />
+                </div>
+                <p className="text-[13px] font-semibold text-rd-ink-2">还没有资料</p>
+                <p className="text-[11.5px] mt-1.5 leading-[1.75] max-w-[220px]">
+                  用上方输入框粘贴网址，或点击头部上传图标导入文件。
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
+                  className="mt-2.5 text-[11.5px] font-medium text-rd-blue hover:underline cursor-pointer"
+                >
+                  添加来源
+                </button>
+              </div>
+            )
           )}
-        </motion.div>
+      </motion.div>
       </div>
-
-      <button
-        onClick={() => setShowImportModal(true)}
-        className="m-2 h-[34px] flex-none border border-dashed border-rd-line-strong rounded-[9px] text-rd-ink-2 text-[11.5px] flex items-center justify-center gap-1.5 hover:border-rd-blue hover:text-rd-blue hover:bg-rd-blue-soft transition-colors cursor-pointer"
-      >
-        <Plus size={14} /> 添加资料
-      </button>
 
       {/* Import Modal */}
       <Modal open={showImportModal} onClose={() => setShowImportModal(false)} title="导入资料" size="md">
@@ -1210,8 +1293,8 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
 }
 
 function ImportModalContent({ onFileImport, onAudioImport, onUrlImport, onYoudaoImport, onClose }: {
-  onFileImport: (file: File) => Promise<any>;
-  onAudioImport: (file: File) => Promise<any>;
+  onFileImport: (file: File) => Promise<unknown>;
+  onAudioImport: (file: File) => Promise<unknown>;
   onUrlImport: (url: string) => void;
   onYoudaoImport: (fileIds: string[], fileNames: Record<string, string>) => Promise<void>;
   onClose: () => void;

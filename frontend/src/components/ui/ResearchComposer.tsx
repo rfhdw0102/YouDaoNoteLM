@@ -13,7 +13,9 @@ interface ResearchComposerProps
   /** 范围 chip 文案，如「3 个来源」 */
   scopeLabel?: string;
   onScopeClick?: () => void;
-  /** 附件 / 添加资料 */
+  /** 附件入口：仅显示纸 clip 图标（次要快捷入口，不再使用文字 chip） */
+  attachIcon?: boolean;
+  /** 附件入口的无障碍名称 / title */
   attachLabel?: string;
   onAttach?: () => void;
   /** 底部左侧补充控件（模型选择等） */
@@ -25,7 +27,7 @@ interface ResearchComposerProps
 }
 
 /**
- * 研究起点 Composer：textarea + 范围 chip + 附件 chip + 发送 / 停止。
+ * 研究起点 Composer：textarea + 范围 chip + 附件图标（可选）+ 发送 / 停止。
  * 不持有业务 API，发送态由调用方通过 value / onSend 控制。
  */
 const ResearchComposer = forwardRef<HTMLTextAreaElement, ResearchComposerProps>(
@@ -37,6 +39,7 @@ const ResearchComposer = forwardRef<HTMLTextAreaElement, ResearchComposerProps>(
       onStop,
       scopeLabel,
       onScopeClick,
+      attachIcon,
       attachLabel,
       onAttach,
       leading,
@@ -95,14 +98,18 @@ const ResearchComposer = forwardRef<HTMLTextAreaElement, ResearchComposerProps>(
               {scopeLabel}
             </button>
           )}
-          {attachLabel && (
+          {attachIcon && onAttach && (
             <button
               type="button"
               onClick={onAttach}
-              className="inline-flex items-center gap-1 h-[26px] px-2.5 rounded-full bg-rd-sheet border border-rd-line text-rd-ink-2 text-[11.5px] whitespace-nowrap hover:bg-rd-hover hover:text-rd-ink transition-colors cursor-pointer"
+              aria-label={attachLabel || '添加来源'}
+              title={attachLabel || '添加来源'}
+              className={cn(
+                'inline-flex items-center justify-center rounded-lg bg-rd-sheet border border-rd-line text-rd-ink-2 hover:bg-rd-hover hover:text-rd-ink transition-colors cursor-pointer flex-shrink-0',
+                compact ? 'w-[26px] h-[26px]' : 'w-[28px] h-[28px]',
+              )}
             >
-              <Paperclip size={12} />
-              {attachLabel}
+              <Paperclip size={compact ? 12 : 13} />
             </button>
           )}
           {leading}

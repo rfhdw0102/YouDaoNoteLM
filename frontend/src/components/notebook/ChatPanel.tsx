@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, MessageSquare, Trash2, Loader2,
@@ -351,6 +352,7 @@ function CopyButton({
 }
 
 export default function ChatPanel() {
+  const navigate = useNavigate();
   const {
     currentNotebookId, currentConversationId,
     notebooks, streamingContent, createConversation, setCurrentConversation, deleteConversation,
@@ -527,8 +529,8 @@ export default function ChatPanel() {
 
   return (
     <div className="rd h-full flex flex-col bg-rd-canvas text-rd-ink">
-      {/* Header with conversation switcher */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-rd-line flex-shrink-0 bg-rd-sheet">
+      {/* Header with conversation switcher（52px，与左右栏对齐） */}
+      <div className="h-[52px] flex items-center justify-between px-[18px] border-b border-rd-line flex-shrink-0 bg-rd-sheet">
         <div className="relative">
           <button
             onClick={() => setShowConvList(!showConvList)}
@@ -645,18 +647,14 @@ export default function ChatPanel() {
             animate={{ opacity: 1 }}
             className="flex flex-col items-center justify-center h-full text-center"
           >
-            <div className="chat-intro text-center mb-5">
-              <h2 className="font-display text-[19px] font-semibold tracking-[-0.015em] text-rd-ink">{notebook.name}</h2>
-              <p className="text-[11.5px] text-rd-muted">基于 {selectedSources.length} 个来源提问，引用可回到原文</p>
-            </div>
-            <div className="w-14 h-14 rounded-2xl bg-rd-blue-soft flex items-center justify-center mb-3">
+            <div className="w-14 h-14 rounded-2xl bg-rd-blue-soft flex items-center justify-center mb-4">
               <Sparkles size={24} className="text-rd-blue" />
             </div>
-            <p className="text-[13px] text-rd-ink-2 max-w-xs whitespace-pre-line">
-              你好！我是你的知识库助手，可以帮你阅读资料、回答问题、总结内容。
-            </p>
-            <p className="text-[11.5px] text-rd-muted max-w-xs mt-2">
-              在左侧「证据架」中选择资料，对话时我会基于所选资料为你精准解答
+            <h2 className="font-display text-[19px] font-semibold tracking-[-0.015em] text-rd-ink">
+              开始基于资料提问
+            </h2>
+            <p className="text-xs text-rd-muted max-w-xs mt-1.5 leading-relaxed">
+              先添加资料，或直接向已有资料提问；回答会附上引用编号。
             </p>
           </motion.div>
         )}
@@ -757,17 +755,18 @@ export default function ChatPanel() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={isStreaming ? 'AI 正在生成中...' : '向这些资料提问…'}
+          placeholder={isStreaming ? 'AI 正在生成中...' : '输入问题…'}
           rows={2}
           disabled={isStreaming}
           streaming={isStreaming}
           onSend={handleSend}
           onStop={handleStop}
           scopeLabel={`仅本笔记本 · ${selectedSources.length} 个来源`}
-          attachLabel="添加资料"
+          attachIcon
+          attachLabel="添加来源"
           onAttach={() => emitEvidenceEvent({ type: 'locate', sourceId: undefined })}
           sendDisabled={llmConfigs.length === 0}
-          sendDisabledReason={llmConfigs.length === 0 ? '请先配置 LLM' : '请输入问题'}
+          sendDisabledReason={llmConfigs.length === 0 ? '未配置模型：请先到设置添加 LLM' : '请输入问题'}
           leading={
             llmConfigs.length > 0 ? (
               <div className="relative" ref={modelListRef}>
@@ -775,7 +774,7 @@ export default function ChatPanel() {
                   onClick={() => !isStreaming && setShowModelList(!showModelList)}
                   disabled={isStreaming}
                   className={cn(
-                    'flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-lg border transition-all cursor-pointer',
+                    'flex items-center gap-1.5 h-[26px] text-[11px] px-2.5 rounded-lg border transition-all cursor-pointer',
                     showModelList
                       ? 'bg-rd-blue-soft border-rd-blue/30 text-rd-blue'
                       : 'bg-rd-hover border-rd-line text-rd-ink-2 hover:border-rd-blue/30 hover:text-rd-blue'
@@ -832,10 +831,14 @@ export default function ChatPanel() {
                 </AnimatePresence>
               </div>
             ) : (
-              <span className="flex items-center gap-1 text-[11px] text-rd-warning">
-                <Settings size={11} />
-                请先配置 LLM
-              </span>
+              <button
+                onClick={() => navigate('/settings')}
+                title="未配置模型：请先到设置添加 LLM"
+                className="flex items-center gap-1.5 h-[26px] text-[11px] px-2.5 rounded-lg border border-rd-warning/25 bg-rd-warning-soft text-rd-warning hover:border-rd-warning/50 transition-colors cursor-pointer"
+              >
+                <Settings size={12} />
+                未配置模型 · 去设置
+              </button>
             )
           }
         />

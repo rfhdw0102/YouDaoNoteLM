@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Edit3, MoreHorizontal, Upload, BookOpen } from 'lucide-react';
+import { ArrowLeft, Edit3, MoreHorizontal, BookOpen } from 'lucide-react';
 import { useNotebookStore } from '../stores/useNotebookStore';
 import { getErrorMessage } from '../utils/error';
 import SourcesPanel from '../components/notebook/SourcesPanel';
@@ -9,7 +9,6 @@ import ChatPanel from '../components/notebook/ChatPanel';
 import NotesPanel from '../components/notebook/NotesPanel';
 import ResizablePanel from '../components/ui/ResizablePanel';
 import StatePanel, { Skeleton } from '../components/ui/StatePanel';
-import { emitEvidenceEvent } from '../utils/evidenceBus';
 
 export default function NotebookPage() {
   const { id } = useParams<{ id: string }>();
@@ -148,18 +147,12 @@ export default function NotebookPage() {
           <BookOpen size={11} /> {notebook.sources.length} 个来源
         </span>
         <div className="flex-1" />
-        <button
-          onClick={() => emitEvidenceEvent({ type: 'locate', sourceId: undefined })}
-          className="inline-flex items-center gap-1.5 h-[30px] px-2.5 rounded-lg border border-rd-line-strong text-rd-ink-2 text-xs hover:bg-rd-hover hover:text-rd-ink transition-colors cursor-pointer"
-        >
-          <Upload size={13} /> 添加来源
-        </button>
         <button className="p-1.5 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer" aria-label="更多">
           <MoreHorizontal size={16} />
         </button>
       </div>
 
-      {/* Three columns: left 25% | center 50% | right 25% */}
+      {/* Three columns: 2.5 : 5 : 2.5（可拖拽，默认 25% / 50% / 25%），12px 栏间距 */}
       <div className="flex-1 flex overflow-hidden">
         <ResizablePanel defaultWidth={25} minWidth={15} maxWidth={40} direction="right" className="border-r border-rd-line overflow-hidden">
           <SourcesPanel />
