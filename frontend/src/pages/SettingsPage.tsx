@@ -1449,8 +1449,8 @@ export default function SettingsPage() {
       </div>
       </div>
 
-      {/* 未保存条：仅 dirty 时出现 */}
-      {dirty && (editingId !== null || showAddForm) && (
+      {/* 未保存条：仅在编辑已有配置且 dirty 时出现；新增表单使用表单内按钮 */}
+      {dirty && editingId !== null && (
         <SaveBar
           saving={saving}
           onDiscard={() => {
@@ -1465,7 +1465,6 @@ export default function SettingsPage() {
           }}
           onSave={() => {
             if (editingId !== null) void handleUpdate(editingId);
-            else void handleAdd();
           }}
         />
       )}
