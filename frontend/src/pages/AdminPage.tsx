@@ -14,6 +14,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import * as adminApi from '../api/admin';
 import * as providersApi from '../api/providers';
 import AdminFeedbackWorkspace from '../components/admin/AdminFeedbackWorkspace';
+import StatePanel, { Skeleton } from '../components/ui/StatePanel';
 import type { AdminUser, SysConfig, ConfigStatus } from '../api/admin';
 import type { ProviderInfo } from '../api/providers';
 
@@ -22,49 +23,41 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<'users' | 'configs' | 'feedback'>('users');
 
   return (
-    <div className="h-full overflow-y-auto bg-bg-primary">
-      <div className="max-w-6xl mx-auto px-8 py-8">
+    <div className="rd h-full overflow-y-auto bg-rd-canvas text-rd-ink">
+      <div className="max-w-[1320px] mx-auto px-8 pt-6 pb-10">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-8">
+        <div className="flex items-center gap-2.5 mb-4">
           <button
             onClick={() => navigate(-1)}
-            className="p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer"
+            aria-label="返回"
           >
             <ArrowLeft size={18} />
           </button>
-          <Shield size={22} className="text-accent" />
-          <h1 className="text-xl font-bold text-text-primary">后台管理</h1>
+          <Shield size={20} className="text-rd-blue" />
+          <h1 className="font-display text-[23px] tracking-[-0.02em] font-bold text-rd-ink">后台管理</h1>
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-rd-blue-soft text-rd-blue">管理员</span>
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 mb-6 bg-bg-tertiary rounded-lg p-1 w-fit">
-          <button
-            onClick={() => setActiveTab('users')}
-            className={cn(
-              'flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all cursor-pointer',
-              activeTab === 'users' ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary'
-            )}
-          >
-            <Users size={14} /> 用户管理
-          </button>
-          <button
-            onClick={() => setActiveTab('configs')}
-            className={cn(
-              'flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all cursor-pointer',
-              activeTab === 'configs' ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary'
-            )}
-          >
-            <Settings size={14} /> 系统配置
-          </button>
-          <button
-            onClick={() => setActiveTab('feedback')}
-            className={cn(
-              'flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all cursor-pointer',
-              activeTab === 'feedback' ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary'
-            )}
-          >
-            <MessageSquare size={14} /> 回答反馈
-          </button>
+        <div className="flex gap-[3px] bg-rd-rail border border-rd-line rounded-[11px] p-1 w-fit mb-4">
+          {([
+            ['users', '用户管理', Users],
+            ['configs', '系统配置', Settings],
+            ['feedback', '回答反馈', MessageSquare],
+          ] as const).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              onClick={() => setActiveTab(key)}
+              aria-current={activeTab === key ? 'page' : undefined}
+              className={cn(
+                'h-8 px-3.5 rounded-[8px] text-[12.5px] flex items-center gap-1.5 transition-colors cursor-pointer',
+                activeTab === key ? 'bg-rd-sheet text-rd-blue font-semibold shadow-[0_1px_4px_rgba(19,23,34,0.08)]' : 'text-rd-ink-2 hover:text-rd-ink'
+              )}
+            >
+              <Icon size={14} /> {label}
+            </button>
+          ))}
         </div>
 
         {/* Content */}
@@ -128,15 +121,15 @@ function UserManagement() {
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="p-4 rounded-xl bg-error/5 border border-error/20 flex items-center gap-3"
+          className="p-4 rounded-xl bg-rd-danger-soft border border-rd-danger/25 flex items-center gap-3"
         >
-          <AlertCircle size={18} className="text-error flex-shrink-0" />
+          <AlertCircle size={18} className="text-rd-danger flex-shrink-0" />
           <div className="flex-1">
-            <p className="text-sm text-error font-medium">{error}</p>
+            <p className="text-sm text-rd-danger font-medium">{error}</p>
           </div>
           <button
             onClick={() => setError(null)}
-            className="text-text-muted hover:text-text-primary cursor-pointer"
+            className="text-rd-muted hover:text-rd-ink cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -159,122 +152,118 @@ function UserManagement() {
 
       {/* User List */}
       {loading ? (
-        <div className="text-center py-8 text-text-muted">加载中...</div>
+        <div className="space-y-2" aria-busy="true">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-[64px] w-full rounded-[12px]" />
+          ))}
+        </div>
       ) : users.length === 0 ? (
-        <div className="text-center py-8 text-text-muted">暂无用户</div>
+        <StatePanel
+          kind="empty"
+          title="还没有用户"
+          description={keyword ? `没有匹配「${keyword}」的用户。` : '新注册的用户会出现在这里。'}
+          primaryLabel={keyword ? '清除搜索' : undefined}
+          onPrimary={keyword ? () => setKeyword('') : undefined}
+        />
       ) : (
-        <div className="space-y-3">
-          {users.map((user) => (
-            <motion.div
-              key={user.id}
-              layout
-              className="bg-bg-card rounded-xl border border-border-light p-5"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center">
-                    {user.avatar ? (
-                      <AvatarImg
-                        src={user.avatar}
-                        className="w-10 h-10 rounded-full"
-                        fallback={
-                          <span className="text-accent font-semibold">
-                            {user.nickname?.[0] || user.username[0]}
-                          </span>
-                        }
-                      />
-                    ) : (
-                      <span className="text-accent font-semibold">
-                        {user.nickname?.[0] || user.username[0]}
-                      </span>
-                    )}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-semibold text-text-primary">
-                        {user.nickname || user.username}
-                      </h3>
+        <div className="border border-rd-line rounded-[14px] overflow-hidden bg-rd-sheet">
+          <table className="w-full border-collapse min-w-[640px]">
+            <thead>
+              <tr>
+                {['用户', '邮箱', '角色', '状态', '注册时间', '操作'].map((h) => (
+                  <th key={h} className="text-left text-[10.5px] font-semibold tracking-[0.04em] text-rd-muted bg-rd-rail px-3.5 py-2.5 border-b border-rd-line whitespace-nowrap">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((user) => {
+                const locked = user.role === currentUser?.role && user.enabled;
+                return (
+                  <motion.tr
+                    key={user.id}
+                    layout
+                    className="border-b border-rd-line last:border-0 hover:bg-rd-blue-soft/35 transition-colors"
+                  >
+                    <td className="px-3.5 py-3">
+                      <div className="flex items-center gap-2.5 text-rd-ink font-medium text-[12.5px]">
+                        <span className="w-7 h-7 rounded-[9px] bg-rd-blue-soft text-rd-blue grid place-items-center text-[10px] font-bold overflow-hidden flex-shrink-0">
+                          {user.avatar ? (
+                            <AvatarImg
+                              src={user.avatar}
+                              className="w-7 h-7 object-cover"
+                              fallback={<span>{user.nickname?.[0] || user.username[0]}</span>}
+                            />
+                          ) : (
+                            <span>{user.nickname?.[0] || user.username[0]}</span>
+                          )}
+                        </span>
+                        <span className="truncate">{user.nickname || user.username}</span>
+                      </div>
+                    </td>
+                    <td className="px-3.5 py-3 text-xs text-rd-ink-2">{user.email}</td>
+                    <td className="px-3.5 py-3">
                       <Badge variant={user.role === 'admin' ? 'warning' : 'default'}>
                         {user.role === 'admin' ? '管理员' : '用户'}
                       </Badge>
+                    </td>
+                    <td className="px-3.5 py-3">
                       <Badge variant={user.enabled ? 'success' : 'error'}>
-                        {user.enabled ? '正常' : '禁用'}
+                        {user.enabled ? '正常' : '已禁用'}
                       </Badge>
-                    </div>
-                    <p className="text-xs text-text-muted mt-1">{user.email}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {user.role === currentUser?.role && user.enabled ? (
-                    <button
-                      disabled
-                      className="cursor-not-allowed opacity-40"
-                      title="不能禁用同等级管理员"
-                    >
-                      <ToggleRight size={24} className="text-text-muted" />
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => handleToggleUser(user.id, !user.enabled)}
-                      className="cursor-pointer"
-                      title={user.enabled ? '禁用用户' : '启用用户'}
-                    >
-                      {user.enabled ? (
-                        <ToggleRight size={24} className="text-success" />
+                    </td>
+                    <td className="px-3.5 py-3 font-mono text-[11px] text-rd-muted whitespace-nowrap">
+                      {new Date(user.created_at).toLocaleDateString()}
+                    </td>
+                    <td className="px-3.5 py-3">
+                      {locked ? (
+                        <button disabled className="cursor-not-allowed opacity-40" title="不能禁用同等级管理员">
+                          <ToggleRight size={22} className="text-rd-muted" />
+                        </button>
                       ) : (
-                        <ToggleLeft size={24} className="text-text-muted" />
+                        <button
+                          onClick={() => handleToggleUser(user.id, !user.enabled)}
+                          className="cursor-pointer"
+                          title={user.enabled ? '禁用用户' : '启用用户'}
+                          aria-label={user.enabled ? '禁用用户' : '启用用户'}
+                        >
+                          {user.enabled ? (
+                            <ToggleRight size={22} className="text-rd-success" />
+                          ) : (
+                            <ToggleLeft size={22} className="text-rd-muted" />
+                          )}
+                        </button>
                       )}
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-border-light">
-                <div>
-                  <p className="text-xs text-text-muted mb-1">用户名</p>
-                  <p className="text-sm text-text-primary">{user.username}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-text-muted mb-1">注册时间</p>
-                  <p className="text-sm text-text-primary">
-                    {new Date(user.created_at).toLocaleDateString()}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-text-muted mb-1">最后更新</p>
-                  <p className="text-sm text-text-primary">
-                    {new Date(user.updated_at).toLocaleDateString()}
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          ))}
+                    </td>
+                  </motion.tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
       {/* Pagination */}
-      {total > 20 && (
-        <div className="flex justify-center gap-2 mt-6">
-          <Button
-            variant="ghost"
-            size="sm"
+      {total > 0 && (
+        <div className="flex items-center gap-1.5 mt-3 text-[11px] text-rd-muted">
+          <span>共 {total} 位用户</span>
+          <span className="flex-1" />
+          <button
             disabled={page === 1}
             onClick={() => setPage(page - 1)}
+            className="min-w-[28px] h-7 px-2 border border-rd-line rounded-[7px] bg-rd-sheet text-rd-ink-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:bg-rd-hover"
           >
             上一页
-          </Button>
-          <span className="flex items-center px-4 text-sm text-text-muted">
-            第 {page} 页 / 共 {Math.ceil(total / 20)} 页
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
+          </button>
+          <span className="px-2">{page} / {Math.max(1, Math.ceil(total / 20))}</span>
+          <button
             disabled={page >= Math.ceil(total / 20)}
             onClick={() => setPage(page + 1)}
+            className="min-w-[28px] h-7 px-2 border border-rd-line rounded-[7px] bg-rd-sheet text-rd-ink-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:bg-rd-hover"
           >
             下一页
-          </Button>
+          </button>
         </div>
       )}
     </div>
@@ -562,15 +551,15 @@ function ConfigManagement() {
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="p-4 rounded-xl bg-error/5 border border-error/20 flex items-center gap-3"
+          className="p-4 rounded-xl bg-rd-danger-soft border border-rd-danger/25 flex items-center gap-3"
         >
-          <AlertCircle size={18} className="text-error flex-shrink-0" />
+          <AlertCircle size={18} className="text-rd-danger flex-shrink-0" />
           <div className="flex-1">
-            <p className="text-sm text-error font-medium">{error}</p>
+            <p className="text-sm text-rd-danger font-medium">{error}</p>
           </div>
           <button
             onClick={() => setError(null)}
-            className="text-text-muted hover:text-text-primary cursor-pointer"
+            className="text-rd-muted hover:text-rd-ink cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -594,8 +583,8 @@ function ConfigManagement() {
               className={cn(
                 'px-4 py-2 rounded-lg text-sm font-medium transition-all cursor-pointer',
                 selectedGroup === group
-                  ? 'bg-accent text-white'
-                  : 'bg-bg-card border border-border-light text-text-primary hover:border-accent/40'
+                  ? 'bg-rd-blue text-white'
+                  : 'bg-rd-sheet border border-rd-line text-rd-ink hover:border-rd-blue/40'
               )}
             >
               {groupLabels[group] || group}
@@ -611,8 +600,8 @@ function ConfigManagement() {
 
       {/* 配置数量限制提示 */}
       {configs.length > 0 && (
-        <div className="mb-4 p-3 rounded-xl bg-bg-tertiary">
-          <p className="text-xs text-text-muted">
+        <div className="mb-4 p-3 rounded-xl bg-rd-canvas">
+          <p className="text-xs text-rd-muted">
             💡 每种服务类型只能配置一个。如需更换，请先删除当前配置。
           </p>
         </div>
@@ -620,9 +609,9 @@ function ConfigManagement() {
 
       {/* Config List */}
       {loading ? (
-        <div className="text-center py-8 text-text-muted">加载中...</div>
+        <div className="text-center py-8 text-rd-muted">加载中...</div>
       ) : configs.length === 0 ? (
-        <div className="text-center py-8 text-text-muted">
+        <div className="text-center py-8 text-rd-muted">
           暂无{groupLabels[selectedGroup]}配置，点击下方按钮添加
         </div>
       ) : (
@@ -639,15 +628,15 @@ function ConfigManagement() {
               <motion.div
                 key={config.id}
                 layout
-                className="bg-bg-card rounded-xl border border-border-light p-5"
+                className="bg-rd-sheet rounded-xl border border-rd-line p-5"
               >
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3">
                     <div className={cn(
                       'w-2.5 h-2.5 rounded-full',
-                      config.enabled ? 'bg-success animate-pulse' : 'bg-text-muted'
+                      config.enabled ? 'bg-rd-success animate-pulse' : 'bg-rd-muted'
                     )} />
-                    <h3 className="text-sm font-semibold text-text-primary">
+                    <h3 className="text-sm font-semibold text-rd-ink">
                       {providerInfo?.display_name || config.description || config.config_key}
                     </h3>
                     <Badge variant={config.enabled ? 'success' : 'default'}>
@@ -657,7 +646,7 @@ function ConfigManagement() {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => isEditing ? setEditingId(null) : handleStartEdit(config)}
-                      className="p-1.5 rounded-lg text-text-muted hover:text-accent hover:bg-accent/5 transition-colors cursor-pointer"
+                      className="p-1.5 rounded-lg text-rd-muted hover:text-rd-blue hover:bg-rd-blue-soft transition-colors cursor-pointer"
                     >
                       {isEditing ? <X size={14} /> : <Edit2 size={14} />}
                     </button>
@@ -666,14 +655,14 @@ function ConfigManagement() {
                       className="cursor-pointer"
                     >
                       {config.enabled ? (
-                        <ToggleRight size={24} className="text-success" />
+                        <ToggleRight size={24} className="text-rd-success" />
                       ) : (
-                        <ToggleLeft size={24} className="text-text-muted" />
+                        <ToggleLeft size={24} className="text-rd-muted" />
                       )}
                     </button>
                     <button
                       onClick={() => handleDeleteConfig(config)}
-                      className="p-1.5 rounded-lg text-text-muted hover:text-error hover:bg-error/5 transition-colors cursor-pointer"
+                      className="p-1.5 rounded-lg text-rd-muted hover:text-rd-danger hover:bg-rd-danger-soft transition-colors cursor-pointer"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -702,11 +691,11 @@ function ConfigManagement() {
                     ) : (
                       // provider 未注册时，显示原始 JSON 编辑
                       <div>
-                        <label className="block text-sm font-medium text-text-primary mb-1.5">
+                        <label className="block text-sm font-medium text-rd-ink mb-1.5">
                           配置值 (JSON)
                         </label>
                         <textarea
-                          className="w-full h-24 px-3 py-2 rounded-lg bg-bg-tertiary border border-border-light text-sm font-[family-name:var(--font-mono)] focus:outline-none focus:border-accent resize-none"
+                          className="w-full h-24 px-3 py-2 rounded-lg bg-rd-canvas border border-rd-line text-sm font-[family-name:var(--font-mono)] focus:outline-none focus:border-rd-blue resize-none"
                           value={JSON.stringify(editFormData, null, 2)}
                           onChange={(e) => {
                             try {
@@ -751,8 +740,8 @@ function ConfigManagement() {
 
                       return (
                         <div key={field}>
-                          <p className="text-xs text-text-muted mb-1">{label}</p>
-                          <p className="text-sm text-text-primary font-[family-name:var(--font-mono)]">
+                          <p className="text-xs text-rd-muted mb-1">{label}</p>
+                          <p className="text-sm text-rd-ink font-[family-name:var(--font-mono)]">
                             {isPassword ? '••••••••' : value}
                           </p>
                         </div>
@@ -761,8 +750,8 @@ function ConfigManagement() {
                     {/* 显示描述 */}
                     {config.description && (
                       <div className="col-span-2">
-                        <p className="text-xs text-text-muted mb-1">描述</p>
-                        <p className="text-sm text-text-primary">{config.description}</p>
+                        <p className="text-xs text-rd-muted mb-1">描述</p>
+                        <p className="text-sm text-rd-ink">{config.description}</p>
                       </div>
                     )}
                   </div>
@@ -778,14 +767,14 @@ function ConfigManagement() {
         <motion.div
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: 'auto' }}
-          className="bg-bg-card rounded-xl border border-accent/30 p-5"
+          className="bg-rd-sheet rounded-xl border border-rd-blue/30 p-5"
         >
-          <h3 className="text-sm font-semibold text-text-primary mb-4">
+          <h3 className="text-sm font-semibold text-rd-ink mb-4">
             新增{groupLabels[selectedGroup]}配置
           </h3>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-text-primary mb-1.5">
+              <label className="block text-sm font-medium text-rd-ink mb-1.5">
                 选择服务商
               </label>
               <select
@@ -793,7 +782,7 @@ function ConfigManagement() {
                 onChange={(e) => {
                   setNewFormData({ ...newFormData, provider: e.target.value, fields: {} });
                 }}
-                className="w-full h-10 px-3 rounded-lg bg-bg-tertiary border border-border-light text-sm focus:outline-none focus:border-accent"
+                className="w-full h-10 px-3 rounded-lg bg-rd-canvas border border-rd-line text-sm focus:outline-none focus:border-rd-blue"
               >
                 <option value="">选择服务商</option>
                 {getAvailableProviders().map((p) => (
@@ -844,7 +833,7 @@ function ConfigManagement() {
         configs.length === 0 && (
           <button
             onClick={() => setShowAddForm(true)}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-border-light text-text-muted hover:text-accent hover:border-accent/40 transition-all cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-rd-line text-rd-muted hover:text-rd-blue hover:border-rd-blue/40 transition-all cursor-pointer"
           >
             <Plus size={16} /> 添加{groupLabels[selectedGroup]}配置
           </button>
