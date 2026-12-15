@@ -1,0 +1,857 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>YoudaoNoteLM Research Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============ DEMO CHROME ============ */
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#171A21;color:#E8EDF5;font-family:'Noto Sans SC',system-ui,sans-serif;font-size:14px;line-height:1.55}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer;border:0;background:none;color:inherit}
+a{color:inherit}
+.demo-bar{position:sticky;top:0;z-index:100;background:rgba(23,26,33,.96);backdrop-filter:blur(14px);border-bottom:1px solid #303644;padding:12px 20px 0}
+.demo-title-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-width:1720px;margin:0 auto}
+.demo-title{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:15px;font-weight:600;letter-spacing:.01em;white-space:nowrap}
+.demo-title span{color:#8B96A8;font-weight:400;margin-left:8px;font-size:12px}
+.demo-spacer{flex:1}
+.demo-control{display:flex;align-items:center;gap:6px;color:#AEB8C8;font-size:12px}
+.demo-control label{color:#7F8A9D}
+.demo-select{background:#222834;color:#DDE5F0;border:1px solid #3A4353;border-radius:7px;height:30px;padding:0 8px;font-size:12px}
+.demo-select:focus-visible,.demo-btn:focus-visible,.page-tab:focus-visible,.mode-btn:focus-visible{outline:2px solid #8AB4F8;outline-offset:2px}
+.demo-btn{height:30px;padding:0 11px;border:1px solid #3A4353;border-radius:7px;color:#C7D0DE;font-size:12px;display:inline-flex;align-items:center;gap:6px}
+.demo-btn:hover{background:#2A3240}
+.demo-btn.on{background:#E8EDF5;color:#171A21;border-color:#E8EDF5;font-weight:600}
+.demo-tabs{display:flex;gap:4px;max-width:1720px;margin:12px auto 0;overflow-x:auto;scrollbar-width:none}
+.demo-tabs::-webkit-scrollbar{display:none}
+.page-tab{height:38px;padding:0 14px;border-radius:8px 8px 0 0;color:#8F9BAD;font-size:13px;white-space:nowrap;border-bottom:2px solid transparent}
+.page-tab:hover{color:#DDE5F0;background:#202631}
+.page-tab.active{color:#E8EDF5;border-bottom-color:#8AB4F8;background:#202631}
+.page-tab .tab-no{font-family:'JetBrains Mono',monospace;font-size:10px;color:#657186;margin-right:7px}
+.demo-main{max-width:1720px;margin:0 auto;padding:20px}
+.intro{display:none}
+.intro.show{display:block}
+.intro-hero{display:grid;grid-template-columns:1.15fr .85fr;gap:24px;align-items:stretch;margin-bottom:20px}
+.intro-copy,.intro-tokens,.mechanism,.intro-note{background:#202631;border:1px solid #303644;border-radius:14px}
+.intro-copy{padding:32px}
+.eyebrow{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8AB4F8}
+.intro-copy h1{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:34px;line-height:1.15;margin:12px 0;color:#F4F7FB;letter-spacing:-.02em}
+.intro-copy p{color:#AEB8C8;font-size:15px;max-width:62ch;margin:0}
+.intro-copy .direction{margin-top:20px;display:flex;gap:8px;flex-wrap:wrap}
+.direction-chip{border:1px solid #3A4353;border-radius:999px;padding:5px 10px;color:#C7D0DE;font-size:12px}
+.intro-tokens{padding:24px}
+.intro-tokens h2,.mechanism h3{font-size:14px;margin:0 0 14px;color:#F4F7FB}
+.swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.swatch{height:52px;border-radius:8px;border:1px solid rgba(255,255,255,.12)}
+.swatch small{display:block;font-family:'JetBrains Mono',monospace;font-size:9px;color:#8F9BAD;margin-top:5px}
+.token-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #2C3442;color:#AEB8C8;font-size:12px}
+.token-row:last-child{border-bottom:0}
+.token-row b{color:#DDE5F0;font-weight:500}
+.mechanisms{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.mechanism{padding:20px}
+.mechanism .m-head{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.mechanism .m-icon{width:30px;height:30px;border-radius:8px;background:#2B3850;color:#8AB4F8;display:grid;place-items:center}
+.mechanism p{color:#AEB8C8;font-size:13px;margin:0}
+.mechanism .adapt{margin-top:10px;color:#7FD1C5;font-size:12px}
+.intro-note{margin-top:14px;padding:18px 20px;color:#AEB8C8;font-size:13px}
+.intro-note b{color:#F4F7FB}
+.stage{display:none}
+.stage.show{display:block}
+.stage-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.mode-switch{display:flex;background:#222834;border:1px solid #3A4353;border-radius:9px;padding:3px;gap:2px}
+.mode-btn{height:30px;padding:0 13px;border-radius:6px;color:#8F9BAD;font-size:12px}
+.mode-btn.active{background:#E8EDF5;color:#171A21;font-weight:600}
+.stage-hint{color:#7F8A9D;font-size:12px}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;align-items:start}
+.workspace.no-notes{grid-template-columns:1fr}
+.frames{display:grid;gap:16px;min-width:0}
+.frames.single{grid-template-columns:1fr}
+.frames.pair{grid-template-columns:1fr 1fr}
+.pane{min-width:0}
+.pane-label{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.09em;color:#8F9BAD}
+.pane-label b{font-size:11px;color:#DDE5F0}
+.pane-label .dot{width:7px;height:7px;border-radius:50%;background:#8AB4F8}
+.pane.before .dot{background:#F2A65A}
+.app-frame{border:1px solid #3A4353;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 18px 50px rgba(0,0,0,.22);min-width:0}
+.app-frame.mobile{max-width:375px;margin:0 auto}
+.annotations{background:#202631;border:1px solid #303644;border-radius:14px;overflow:hidden;position:sticky;top:118px}
+.annotations header{padding:16px 18px;border-bottom:1px solid #303644;display:flex;align-items:center;justify-content:space-between}
+.annotations h2{font-size:14px;margin:0}
+.annotations .a-sub{font-size:11px;color:#7F8A9D;margin-top:2px}
+.legend-key{display:flex;gap:6px;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid #303644}
+.key{font-size:10px;border-radius:999px;padding:3px 8px;border:1px solid}
+.key.keep{color:#9FD5AE;border-color:#3E6B4C;background:#22362A}
+.key.change{color:#F5CB85;border-color:#6E5936;background:#382F22}
+.key.new{color:#9DC0FF;border-color:#3D5C91;background:#22314B}
+.a-list{padding:6px 18px 14px;max-height:calc(100vh - 260px);overflow:auto}
+.a-item{display:grid;grid-template-columns:20px 1fr;gap:9px;padding:12px 0;border-bottom:1px solid #2C3442}
+.a-item:last-child{border-bottom:0}
+.a-num{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#E8EDF5;color:#171A21;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;margin-top:1px}
+.a-item h3{font-size:12.5px;margin:0 0 3px;color:#E8EDF5;font-weight:600}
+.a-item p{font-size:11.5px;color:#98A4B6;margin:0}
+.a-foot{padding:12px 18px;border-top:1px solid #303644;color:#7F8A9D;font-size:11px}
+/* ============ APP SHELL / AFTER ============ */
+.v-after{--canvas:#F4F6FA;--sheet:#FFFFFF;--rail:#EEF2F8;--hover:#E9EEF6;--ink:#131722;--ink2:#4B5566;--muted:#788396;--line:#DFE4EC;--line2:#C9D2DF;--blue:#1A73E8;--blue-dark:#1557B0;--blue-soft:#E8F0FE;--teal:#00897B;--teal-soft:#E6F4F1;--green:#188038;--green-soft:#E6F4EA;--red:#C5221F;--red-soft:#FCE8E6;--amber:#B06000;--amber-soft:#FFF4D6;--shadow:0 1px 2px rgba(19,23,34,.05),0 8px 24px rgba(19,23,34,.05);--r-control:10px;--r-card:16px;--r-sheet:20px;background:var(--canvas);color:var(--ink);font-family:'Noto Sans SC',system-ui,sans-serif;font-size:16px;line-height:1.55;min-height:560px;position:relative}
+.v-after.dark{--canvas:#0E1117;--sheet:#151A23;--rail:#111720;--hover:#1D2634;--ink:#E8EDF5;--ink2:#B4BECD;--muted:#8592A6;--line:#293241;--line2:#3B475A;--blue:#8AB4F8;--blue-dark:#AECBFA;--blue-soft:#1B2A44;--teal:#6FD3C7;--teal-soft:#17332F;--green:#81C995;--green-soft:#1D3527;--red:#F28B82;--red-soft:#3E1F1C;--amber:#F5CB85;--amber-soft:#382F22;--shadow:0 1px 2px rgba(0,0,0,.25),0 12px 30px rgba(0,0,0,.18)}
+.v-after *{box-sizing:border-box}
+.v-after button{font:inherit;color:inherit}
+.v-after svg{display:block;flex:none}
+.v-after .topbar{height:60px;display:flex;align-items:center;gap:16px;padding:0 22px;background:color-mix(in srgb,var(--sheet) 92%,transparent);border-bottom:1px solid var(--line);backdrop-filter:blur(12px);position:relative;z-index:10}
+.v-after .brand{display:flex;align-items:center;gap:9px;font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:16px;font-weight:700;color:var(--ink);white-space:nowrap}
+.brand-mark{width:28px;height:28px;border-radius:9px;background:var(--blue);color:#fff;display:grid;place-items:center;box-shadow:0 4px 10px rgba(26,115,232,.22)}
+.v-after.dark .brand-mark{color:#0E1117}
+.v-after .mainnav{display:flex;align-items:center;gap:2px}
+.v-after .mainnav button{height:34px;padding:0 11px;border-radius:8px;font-size:13px;color:var(--ink2);white-space:nowrap;flex:none}
+.v-after .mainnav button:hover{background:var(--hover);color:var(--ink)}
+.v-after .mainnav button.on{background:var(--blue-soft);color:var(--blue);font-weight:600}
+.v-after .command-trigger{margin-left:auto;min-width:150px;flex:0 1 310px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--canvas);color:var(--muted);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12.5px;text-align:left;overflow:hidden;white-space:nowrap}
+.v-after .command-trigger kbd{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:10px;border:1px solid var(--line2);border-radius:4px;padding:1px 5px;color:var(--muted);background:var(--sheet)}
+.v-after .top-actions{display:flex;align-items:center;gap:4px}
+.v-after .icon-btn{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;color:var(--ink2)}
+.v-after .icon-btn:hover{background:var(--hover);color:var(--ink)}
+.v-after .avatar-btn{width:32px;height:32px;border-radius:50%;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;font-size:12px;font-weight:700;border:1px solid color-mix(in srgb,var(--blue) 25%,var(--line))}
+.v-after .app-main{min-height:500px}
+.v-after .btn{height:38px;padding:0 14px;border-radius:var(--r-control);background:var(--blue);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:13.5px;font-weight:500;white-space:nowrap}
+.v-after.dark .btn{color:#0E1117}
+.v-after .btn:hover{background:var(--blue-dark)}
+.v-after .btn.secondary{background:var(--sheet);color:var(--ink2);border:1px solid var(--line2)}
+.v-after .btn.secondary:hover{background:var(--hover);color:var(--ink)}
+.v-after .btn.ghost{background:transparent;color:var(--ink2)}
+.v-after .btn.ghost:hover{background:var(--hover);color:var(--ink)}
+.v-after .btn.danger{background:var(--red);color:#fff}
+.v-after .btn:disabled{opacity:.45;cursor:not-allowed}
+.v-after .btn.sm{height:30px;padding:0 10px;font-size:12px;border-radius:8px}
+.v-after .chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:999px;background:var(--sheet);border:1px solid var(--line);color:var(--ink2);font-size:11.5px;white-space:nowrap}
+.v-after .chip.blue{background:var(--blue-soft);border-color:transparent;color:var(--blue)}
+.v-after .badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:500;background:var(--hover);color:var(--ink2);white-space:nowrap}
+.v-after .badge.green{background:var(--green-soft);color:var(--green)}
+.v-after .badge.red{background:var(--red-soft);color:var(--red)}
+.v-after .badge.amber{background:var(--amber-soft);color:var(--amber)}
+.v-after .badge.blue{background:var(--blue-soft);color:var(--blue)}
+.v-after .mono{font-family:'JetBrains Mono',monospace;font-size:.78em;letter-spacing:.02em}
+.v-after .muted{color:var(--muted)}
+.v-after .spacer{flex:1}
+/* composer */
+.v-after .composer{background:var(--sheet);border:1px solid var(--line2);border-radius:18px;box-shadow:var(--shadow);transition:border-color .18s,box-shadow .18s}
+.v-after .composer:focus-within{border-color:var(--blue);box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 12%,transparent),var(--shadow)}
+.v-after .composer textarea{width:100%;border:0;outline:0;resize:none;background:transparent;color:var(--ink);padding:16px 18px 8px;font-size:15px;line-height:1.6;min-height:58px}
+.v-after .composer textarea::placeholder{color:var(--muted)}
+.v-after .composer-bottom{display:flex;align-items:center;gap:7px;padding:8px 10px 10px 14px}
+.v-after .composer .send{width:34px;height:34px;border-radius:10px;background:var(--blue);color:#fff;display:grid;place-items:center;margin-left:auto}
+.v-after.dark .composer .send{color:#0E1117}
+.v-after .composer .send:disabled{background:var(--hover);color:var(--muted)}
+/* home */
+.v-after .home{padding:34px 40px 48px;max-width:1320px;margin:0 auto}
+.v-after .home-hero{max-width:820px;margin:0 auto 34px;text-align:center}
+.v-after .home-hero .eyebrow{color:var(--blue);font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.14em}
+.v-after .home-hero h1{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:30px;line-height:1.2;letter-spacing:-.025em;margin:9px 0 6px;font-weight:700}
+.v-after .home-hero>p{color:var(--ink2);font-size:14px;margin:0 0 18px}
+.v-after .home-hero .composer{text-align:left}
+.v-after .quick-prompts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.v-after .quick-prompts button{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:5px 10px;background:color-mix(in srgb,var(--sheet) 60%,transparent)}
+.v-after .quick-prompts button:hover{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 40%,var(--line))}
+.v-after .home-section{margin-top:28px}
+.v-after .section-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.v-after .section-head h2{font-size:16px;margin:0;font-weight:600;display:flex;align-items:center;gap:8px}
+.v-after .section-head .count{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--muted);background:var(--hover);border-radius:999px;padding:2px 7px}
+.v-after .section-head .right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.v-after .mini-search{height:32px;width:190px;border:1px solid var(--line);border-radius:8px;background:var(--sheet);color:var(--muted);display:flex;align-items:center;gap:7px;padding:0 9px;font-size:12px}
+.v-after .continue-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.v-after .continue-card{display:flex;align-items:center;gap:12px;background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:13px 15px;text-align:left;transition:transform .16s,border-color .16s}
+.v-after .continue-card:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--blue) 35%,var(--line))}
+.v-after .continue-icon{width:38px;height:38px;border-radius:11px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center}
+.v-after .continue-card b{display:block;font-size:13.5px;font-weight:600}
+.v-after .continue-card small{display:block;color:var(--muted);font-size:11px;margin-top:1px}
+.v-after .continue-card .arrow{margin-left:auto;color:var(--muted)}
+.v-after .notebook-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.v-after .notebook-card{position:relative;overflow:hidden;background:var(--sheet);border:1px solid var(--line);border-radius:var(--r-card);padding:17px;text-align:left;min-height:146px;display:flex;flex-direction:column;transition:transform .18s,border-color .18s,box-shadow .18s}
+.v-after .notebook-card:before{content:'';position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:var(--spine,var(--blue));opacity:.85}
+.v-after .notebook-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--spine,var(--blue)) 38%,var(--line));box-shadow:var(--shadow)}
+.v-after .notebook-card .fold{position:absolute;right:0;top:0;width:28px;height:28px;background:linear-gradient(225deg,var(--canvas) 49%,color-mix(in srgb,var(--spine,var(--blue)) 22%,var(--sheet)) 50%);border-bottom-left-radius:7px;box-shadow:-1px 1px 2px rgba(19,23,34,.06)}
+.v-after .notebook-card .fold:after{content:'';position:absolute;right:5px;top:5px;width:5px;height:5px;border-radius:50%;background:var(--spine,var(--blue))}
+.v-after .nb-icon{width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--spine,var(--blue)) 10%,var(--sheet));color:var(--spine,var(--blue));display:grid;place-items:center;margin-bottom:11px}
+.v-after .notebook-card h3{font-size:14px;margin:0 0 3px;font-weight:600}
+.v-after .notebook-card p{font-size:11.5px;color:var(--muted);margin:0}
+.v-after .notebook-card footer{margin-top:auto;padding-top:12px;display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:10.5px}
+.v-after .notebook-card .open{color:var(--spine,var(--blue));opacity:0;transform:translateX(-4px);transition:.16s}
+.v-after .notebook-card:hover .open{opacity:1;transform:none}
+.v-after .notebook-card.new{background:transparent;border:1px dashed var(--line2);align-items:center;justify-content:center;text-align:center;color:var(--ink2)}
+.v-after .notebook-card.new:before{display:none}
+.v-after .notebook-card.new .fold{display:none}
+.v-after .notebook-card.new .nb-icon{background:var(--hover);color:var(--ink2);margin-bottom:8px}
+.v-after .notebook-card.new h3{font-size:13px}
+/* workbench */
+.v-after .workbench{height:560px;display:flex;flex-direction:column;background:var(--canvas)}
+.v-after .wb-titlebar{height:48px;flex:none;display:flex;align-items:center;gap:9px;padding:0 16px;background:var(--sheet);border-bottom:1px solid var(--line);font-size:13px}
+.v-after .wb-titlebar .nb-name{font-weight:600;display:flex;align-items:center;gap:7px}
+.v-after .wb-titlebar .edit{color:var(--muted);opacity:0;transition:.15s}
+.v-after .wb-titlebar .nb-name:hover .edit{opacity:1}
+.v-after .wb-grid{flex:1;display:grid;grid-template-columns:minmax(210px,1fr) minmax(0,2fr) minmax(230px,1fr);min-height:0}
+.v-after .wb-panel{min-width:0;display:flex;flex-direction:column;background:var(--sheet);border-right:1px solid var(--line)}
+.v-after .wb-panel:last-child{border-right:0}
+.v-after .sources{background:var(--rail)}
+.v-after .chat-panel{background:var(--canvas)}
+.v-after .panel-head{height:44px;flex:none;display:flex;align-items:center;gap:7px;padding:0 13px;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.04em}
+.v-after .panel-head .count{font-family:'JetBrains Mono',monospace;font-size:10px;background:var(--hover);border-radius:999px;padding:1px 6px}
+.v-after .panel-head .right{margin-left:auto;display:flex;gap:2px}
+.v-after .source-filters{display:flex;gap:4px;padding:9px 10px 6px;flex-wrap:wrap}
+.v-after .source-filters button{font-size:10.5px;color:var(--muted);padding:3px 7px;border-radius:999px}
+.v-after .source-filters button.on{background:var(--sheet);color:var(--blue);box-shadow:0 1px 3px rgba(19,23,34,.08)}
+.v-after .source-list{padding:4px 8px;overflow:auto;flex:1}
+.v-after .source-row{display:flex;align-items:center;gap:8px;padding:9px 8px;border-radius:9px;color:var(--ink2);font-size:11.5px;margin-bottom:2px;border:1px solid transparent;transition:.16s}
+.v-after .source-row:hover{background:color-mix(in srgb,var(--sheet) 65%,transparent)}
+.v-after .source-row.cited{background:var(--blue-soft);border-color:color-mix(in srgb,var(--blue) 28%,transparent)}
+.v-after .source-row .file-icon{width:26px;height:26px;border-radius:7px;background:var(--sheet);color:var(--blue);display:grid;place-items:center;border:1px solid var(--line)}
+.v-after .source-row .file-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.v-after .source-row .status-dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
+.v-after .source-row .status-dot.warn{background:var(--amber)}
+.v-after .source-row .status-dot.err{background:var(--red)}
+.v-after .source-add{margin:8px;flex:none;height:34px;border:1px dashed var(--line2);border-radius:9px;color:var(--ink2);font-size:11.5px;display:flex;align-items:center;justify-content:center;gap:6px}
+.v-after .source-add:hover{border-color:var(--blue);color:var(--blue);background:var(--blue-soft)}
+.v-after .chat-scroll{padding:20px 24px 12px;overflow:auto;flex:1}
+.v-after .chat-intro{margin-bottom:18px}
+.v-after .chat-intro h2{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:19px;margin:0 0 2px;letter-spacing:-.015em}
+.v-after .chat-intro p{font-size:11.5px;color:var(--muted);margin:0}
+.v-after .msg{max-width:88%;margin-bottom:16px;font-size:13.5px;line-height:1.7}
+.v-after .msg.user{margin-left:auto;background:var(--blue-soft);color:var(--ink);padding:10px 14px;border-radius:14px 14px 4px 14px;width:fit-content}
+.v-after .msg.assistant{max-width:100%;padding:0}
+.v-after .assistant-label{display:flex;align-items:center;gap:6px;font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:11px;font-weight:600;color:var(--blue);margin-bottom:5px}
+.v-after .msg p{margin:0}
+.v-after .cite{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:5px;background:var(--blue-soft);color:var(--blue);font-family:'JetBrains Mono',monospace;font-size:9.5px;font-weight:600;vertical-align:1px;margin:0 2px}
+.v-after .cite:hover,.cite.active{background:var(--blue);color:#fff}
+.v-after .source-refs{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.v-after .source-ref{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:7px;background:var(--sheet);padding:4px 7px;color:var(--ink2);font-size:10.5px}
+.v-after .source-ref:hover{border-color:var(--blue);color:var(--blue)}
+.v-after .msg-actions{display:flex;gap:2px;margin-top:7px;opacity:0;transition:.15s}
+.v-after .msg:hover .msg-actions,.v-after .msg:focus-within .msg-actions{opacity:1}
+.v-after .msg-actions button{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.v-after .msg-actions button:hover{background:var(--hover);color:var(--ink)}
+.v-after .composer.docked{margin:0 18px 16px;flex:none}
+.v-after .composer.docked textarea{min-height:44px;padding:11px 13px 4px;font-size:13px}
+.v-after .composer.docked .composer-bottom{padding:5px 7px 7px 10px}
+.v-after .composer.docked .send{width:29px;height:29px;border-radius:8px}
+.v-after .studio-tabs{display:flex;gap:2px;padding:9px 9px 7px;background:var(--rail);border-bottom:1px solid var(--line)}
+.v-after .studio-tabs button{flex:1;height:28px;border-radius:7px;color:var(--muted);font-size:10.5px;display:flex;align-items:center;justify-content:center;gap:4px}
+.v-after .studio-tabs button.on{background:var(--sheet);color:var(--blue);box-shadow:0 1px 4px rgba(19,23,34,.09);font-weight:600}
+.v-after .studio-body{padding:10px;overflow:auto;flex:1}
+.v-after .task-card{border:1px solid color-mix(in srgb,var(--blue) 25%,var(--line));background:var(--sheet);border-radius:12px;padding:11px;margin-bottom:10px}
+.v-after .task-card header{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600}
+.v-after .task-card .badge{margin-left:auto}
+.v-after .progress{height:4px;border-radius:999px;background:var(--hover);overflow:hidden;margin:9px 0 5px}
+.v-after .progress i{display:block;height:100%;width:64%;border-radius:999px;background:var(--blue)}
+.v-after .task-card small{color:var(--muted);font-size:10px}
+.v-after .result-card{border:1px solid var(--line);border-radius:12px;padding:11px;background:var(--sheet);margin-bottom:8px}
+.v-after .result-card header{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600}
+.v-after .result-card header .badge{margin-left:auto}
+.v-after .result-card p{font-size:10.5px;color:var(--muted);margin:5px 0 0}
+.v-after .mobile-panel-tabs{display:none}
+/* settings */
+.v-after .settings-layout{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:560px}
+.v-after .settings-nav{background:var(--rail);border-right:1px solid var(--line);padding:24px 14px}
+.v-after .settings-nav h1{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:21px;margin:0 8px 18px;letter-spacing:-.02em}
+.v-after .settings-nav nav{display:flex;flex-direction:column;gap:3px}
+.v-after .settings-nav button{display:flex;align-items:center;gap:9px;height:40px;padding:0 10px;border-radius:9px;color:var(--ink2);font-size:12.5px;text-align:left;position:relative}
+.v-after .settings-nav button:hover{background:color-mix(in srgb,var(--sheet) 60%,transparent);color:var(--ink)}
+.v-after .settings-nav button.on{background:var(--sheet);color:var(--blue);font-weight:600;box-shadow:0 1px 4px rgba(19,23,34,.06)}
+.v-after .settings-nav button.on:before{content:'';position:absolute;left:-14px;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--blue)}
+.v-after .settings-nav .nav-note{margin:24px 8px 0;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:10.5px;line-height:1.7}
+.v-after .settings-content{padding:28px 34px 80px;max-width:840px}
+.v-after .content-head{margin-bottom:20px}
+.v-after .content-head h2{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:23px;margin:0 0 4px;letter-spacing:-.02em}
+.v-after .content-head p{color:var(--ink2);font-size:13px;margin:0}
+.v-after .config-list{display:flex;flex-direction:column;gap:10px}
+.v-after .config-card{display:flex;align-items:center;gap:12px;background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 1px 2px rgba(19,23,34,.03)}
+.v-after .config-icon{width:38px;height:38px;border-radius:11px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center}
+.v-after .config-card h3{font-size:13.5px;margin:0 0 2px;font-weight:600;display:flex;align-items:center;gap:7px}
+.v-after .config-card p{font-size:11px;color:var(--muted);margin:0}
+.v-after .config-card .config-actions{margin-left:auto;display:flex;align-items:center;gap:6px}
+.v-after .add-config{width:100%;height:44px;margin-top:12px;border:1px dashed var(--line2);border-radius:12px;color:var(--ink2);font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:7px}
+.v-after .add-config:hover{border-color:var(--blue);color:var(--blue);background:var(--blue-soft)}
+.v-after .save-bar{position:absolute;left:230px;right:0;bottom:0;height:58px;background:color-mix(in srgb,var(--sheet) 94%,transparent);border-top:1px solid var(--line);backdrop-filter:blur(10px);display:flex;align-items:center;gap:8px;padding:0 34px;font-size:12px;color:var(--ink2);z-index:5}
+.v-after .save-bar .dirty-dot{width:6px;height:6px;border-radius:50%;background:var(--amber)}
+.v-after .save-bar .right{margin-left:auto;display:flex;gap:8px}
+/* profile */
+.v-after .profile-page{padding:28px 40px 48px;max-width:980px;margin:0 auto}
+.v-after .page-title{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:24px;margin:0 0 18px;letter-spacing:-.02em}
+.v-after .identity-card{display:flex;align-items:center;gap:16px;background:var(--sheet);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow);margin-bottom:16px;position:relative;overflow:hidden}
+.v-after .identity-card:after{content:'';position:absolute;right:-40px;top:-60px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--blue) 10%,transparent),transparent 70%);pointer-events:none}
+.v-after .identity-avatar{width:64px;height:64px;border-radius:20px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;border:1px solid color-mix(in srgb,var(--blue) 20%,var(--line))}
+.v-after .identity-info h2{font-size:17px;margin:0 0 2px;display:flex;align-items:center;gap:8px}
+.v-after .identity-info p{font-size:12px;color:var(--muted);margin:0}
+.v-after .identity-card .right{margin-left:auto;display:flex;gap:8px;align-items:center;z-index:1}
+.v-after .profile-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.v-after .panel-card{background:var(--sheet);border:1px solid var(--line);border-radius:16px;padding:18px}
+.v-after .panel-card h2{font-size:14px;margin:0 0 14px;display:flex;align-items:center;gap:7px}
+.v-after .field{margin-bottom:13px}
+.v-after .field label{display:block;font-size:11.5px;color:var(--ink2);margin-bottom:5px;font-weight:500}
+.v-after .input-wrap{display:flex;align-items:center;gap:8px;height:40px;border:1px solid var(--line2);border-radius:9px;background:var(--canvas);padding:0 10px;color:var(--muted)}
+.v-after .input-wrap:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 10%,transparent)}
+.v-after .input-wrap input{border:0;outline:0;background:transparent;color:var(--ink);width:100%;font-size:13px}
+.v-after .input-wrap input::placeholder{color:var(--muted)}
+.v-after .input-wrap.readonly{background:var(--rail);color:var(--muted)}
+.v-after .form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+.v-after .danger-zone{margin-top:16px;border:1px solid color-mix(in srgb,var(--red) 30%,var(--line));background:color-mix(in srgb,var(--red-soft) 55%,var(--sheet));border-radius:16px;padding:18px;display:flex;align-items:center;gap:14px}
+.v-after .danger-zone .danger-icon{width:38px;height:38px;border-radius:11px;background:var(--red-soft);color:var(--red);display:grid;place-items:center}
+.v-after .danger-zone h2{font-size:14px;color:var(--red);margin:0 0 3px}
+.v-after .danger-zone p{font-size:11.5px;color:var(--ink2);margin:0}
+.v-after .danger-zone .right{margin-left:auto}
+/* admin */
+.v-after .admin-page{padding:26px 32px 40px}
+.v-after .admin-head{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.v-after .admin-head h1{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:23px;margin:0;letter-spacing:-.02em}
+.v-after .admin-tabs{display:flex;gap:3px;background:var(--rail);border:1px solid var(--line);border-radius:11px;padding:4px;width:fit-content;margin-bottom:16px}
+.v-after .admin-tabs button{height:32px;padding:0 14px;border-radius:8px;color:var(--ink2);font-size:12.5px}
+.v-after .admin-tabs button.on{background:var(--sheet);color:var(--blue);font-weight:600;box-shadow:0 1px 4px rgba(19,23,34,.08)}
+.v-after .admin-toolbar{display:flex;gap:8px;margin-bottom:12px}
+.v-after .admin-toolbar .mini-search{width:280px;height:36px}
+.v-after .table-wrap{border:1px solid var(--line);border-radius:14px;overflow:auto;background:var(--sheet)}
+.v-after table{width:100%;border-collapse:collapse;min-width:640px}
+.v-after th{text-align:left;font-size:10.5px;color:var(--muted);font-weight:600;letter-spacing:.04em;background:var(--rail);padding:10px 14px;border-bottom:1px solid var(--line)}
+.v-after td{padding:12px 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--ink2)}
+.v-after tr:last-child td{border-bottom:0}
+.v-after tbody tr:hover{background:color-mix(in srgb,var(--blue-soft) 35%,transparent)}
+.v-after .user-cell{display:flex;align-items:center;gap:9px;color:var(--ink);font-weight:500}
+.v-after .mini-avatar{width:28px;height:28px;border-radius:9px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;font-size:10px;font-weight:700}
+.v-after .pagination{display:flex;align-items:center;gap:6px;margin-top:12px;color:var(--muted);font-size:11px}
+.v-after .pagination button{min-width:28px;height:28px;border:1px solid var(--line);border-radius:7px;background:var(--sheet);color:var(--ink2);font-size:11px}
+.v-after .pagination button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+/* auth */
+.v-after .auth-split{display:grid;grid-template-columns:1.05fr .95fr;min-height:560px;background:var(--sheet)}
+.v-after .auth-story{position:relative;overflow:hidden;background:var(--rail);padding:42px 46px;display:flex;flex-direction:column;justify-content:center}
+.v-after .auth-story:before{content:'';position:absolute;width:420px;height:420px;right:-160px;top:-160px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--blue) 16%,transparent),transparent 68%)}
+.v-after .auth-story .brand{margin-bottom:34px}
+.v-after .auth-story h1{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:34px;line-height:1.22;letter-spacing:-.03em;margin:0 0 12px;position:relative}
+.v-after .auth-story>p{font-size:14px;color:var(--ink2);max-width:38ch;margin:0 0 26px;position:relative}
+.v-after .story-stack{position:relative;height:154px;max-width:360px}
+.v-after .story-note{position:absolute;width:250px;background:var(--sheet);border:1px solid var(--line);border-radius:13px;padding:13px 15px;box-shadow:var(--shadow);font-size:11.5px;color:var(--ink2)}
+.v-after .story-note:nth-child(1){left:0;top:0;transform:rotate(-2deg)}
+.v-after .story-note:nth-child(2){left:38px;top:48px;transform:rotate(1.5deg)}
+.v-after .story-note:nth-child(3){left:12px;top:98px;transform:rotate(-1deg)}
+.v-after .story-note b{display:block;color:var(--ink);font-size:12px;margin-bottom:3px}
+.v-after .story-note .cite{position:static;margin-left:3px}
+.v-after .auth-form-side{display:grid;place-items:center;padding:34px}
+.v-after .auth-form{width:100%;max-width:350px}
+.v-after .auth-form h2{font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:25px;letter-spacing:-.02em;margin:0 0 4px}
+.v-after .auth-form .sub{font-size:13px;color:var(--muted);margin:0 0 22px}
+.v-after .auth-form .field{margin-bottom:15px}
+.v-after .auth-form .btn{width:100%;height:42px;margin-top:4px}
+.v-after .auth-links{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:14px}
+.v-after .auth-links b{color:var(--blue);font-weight:500}
+.v-after .auth-switch{text-align:center;font-size:12px;color:var(--muted);margin-top:22px}
+.v-after .auth-switch b{color:var(--blue);font-weight:600}
+/* states */
+.v-after .state-page{min-height:500px;display:grid;place-items:center;padding:36px;background:var(--canvas)}
+.v-after .state-card{width:100%;max-width:430px;text-align:center;background:var(--sheet);border:1px solid var(--line);border-radius:18px;padding:30px;box-shadow:var(--shadow)}
+.v-after .state-icon{width:52px;height:52px;border-radius:16px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;margin:0 auto 14px}
+.v-after .state-card.error .state-icon{background:var(--red-soft);color:var(--red)}
+.v-after .state-card.warn .state-icon{background:var(--amber-soft);color:var(--amber)}
+.v-after .state-card h2{font-size:18px;margin:0 0 6px}
+.v-after .state-card p{font-size:13px;color:var(--ink2);margin:0 0 18px;line-height:1.7}
+.v-after .state-actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.v-after .skeleton{background:linear-gradient(90deg,var(--hover) 25%,color-mix(in srgb,var(--hover) 55%,var(--sheet)) 37%,var(--hover) 63%);background-size:400% 100%;animation:shimmer 1.4s ease infinite;border-radius:8px}
+@keyframes shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
+.v-after .skeleton-card{height:146px;border:1px solid var(--line);border-radius:16px;padding:17px;background:var(--sheet)}
+.v-after .skeleton-card .sk-icon{width:34px;height:34px;border-radius:10px;margin-bottom:12px}
+.v-after .skeleton-card .sk-line{height:10px;margin-bottom:8px}
+.v-after .skeleton-card .sk-line.short{width:62%}
+.v-after .state-banner{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:10px;font-size:12px;margin-bottom:14px;border:1px solid}
+.v-after .state-banner.warn{background:var(--amber-soft);border-color:color-mix(in srgb,var(--amber) 28%,var(--line));color:var(--amber)}
+.v-after .state-banner.error{background:var(--red-soft);border-color:color-mix(in srgb,var(--red) 28%,var(--line));color:var(--red)}
+/* mobile */
+.v-after.is-mobile .topbar{height:54px;padding:0 14px;gap:8px}
+.v-after.is-mobile .brand{font-size:14px;gap:7px}
+.v-after.is-mobile .brand-mark{width:25px;height:25px;border-radius:8px}
+.v-after.is-mobile .mainnav{display:none}
+.v-after.is-mobile .topbar{gap:6px}
+.v-after.is-mobile .brand{min-width:0;flex:0 0 auto}
+.v-after.is-mobile .command-trigger{flex:none;width:34px;min-width:34px;padding:0;justify-content:center;background:transparent;border-color:transparent;margin-left:auto}
+.v-after.is-mobile .wb-titlebar{gap:6px;padding:0 10px}
+.v-after.is-mobile .wb-titlebar .nb-name{white-space:nowrap;overflow:hidden;min-width:0;flex-shrink:1;display:block;text-overflow:ellipsis}
+.v-after.is-mobile .wb-titlebar .btn{padding:0 8px;font-size:11px}
+.v-after.is-mobile .command-trigger span,.v-after.is-mobile .command-trigger kbd{display:none}
+.v-after.is-mobile .top-actions .icon-btn:first-child{display:none}
+.v-after.is-mobile .home{padding:22px 16px 86px}
+.v-after.is-mobile .home-hero h1{font-size:25px}
+.v-after.is-mobile .home-hero>p{font-size:12.5px}
+.v-after.is-mobile .quick-prompts{justify-content:flex-start}
+.v-after.is-mobile .continue-grid{grid-template-columns:1fr}
+.v-after.is-mobile .notebook-grid{grid-template-columns:1fr 1fr;gap:10px}
+.v-after.is-mobile .notebook-card{min-height:138px;padding:14px}
+.v-after.is-mobile .section-head .mini-search{display:none}
+.v-after.is-mobile .section-head .btn{height:32px;font-size:11.5px;padding:0 10px}
+.v-after.is-mobile .mobile-tabbar{position:absolute;left:0;right:0;bottom:0;height:62px;background:color-mix(in srgb,var(--sheet) 96%,transparent);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-around;padding-bottom:env(safe-area-inset-bottom,0);z-index:20;backdrop-filter:blur(12px)}
+.v-after.is-mobile .mobile-tabbar button{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);font-size:9.5px;min-width:52px;min-height:44px;justify-content:center}
+.v-after.is-mobile .mobile-tabbar button.on{color:var(--blue)}
+.v-after.is-mobile .mobile-tabbar .fab{width:42px;height:42px;border-radius:13px;background:var(--blue);color:#fff;display:grid;place-items:center;margin-top:-16px;box-shadow:0 8px 18px rgba(26,115,232,.28)}
+.v-after.is-mobile .workbench{height:620px;padding-bottom:62px}
+.v-after.is-mobile .wb-grid{display:block;position:relative}
+.v-after.is-mobile .wb-panel{display:none;position:absolute;inset:0;border:0}
+.v-after.is-mobile .wb-panel.mobile-active{display:flex}
+.v-after.is-mobile .mobile-panel-tabs{display:flex;position:absolute;left:0;right:0;bottom:0;height:62px;background:var(--sheet);border-top:1px solid var(--line);z-index:20;align-items:center;justify-content:space-around}
+.v-after.is-mobile .mobile-panel-tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9.5px;color:var(--muted);min-width:64px;min-height:44px;justify-content:center}
+.v-after.is-mobile .mobile-panel-tabs button.on{color:var(--blue);font-weight:600}
+.v-after.is-mobile .chat-scroll{padding:18px 16px 10px}
+.v-after.is-mobile .composer.docked{margin:0 10px 10px}
+.v-after.is-mobile .settings-layout{display:block;min-height:620px;padding-bottom:62px}
+.v-after.is-mobile .settings-nav{padding:14px 12px;border-right:0;border-bottom:1px solid var(--line)}
+.v-after.is-mobile .settings-nav h1{font-size:18px;margin:0 0 10px}
+.v-after.is-mobile .settings-nav nav{flex-direction:row;overflow:auto;gap:5px;padding-bottom:2px}
+.v-after.is-mobile .settings-nav button{flex:none;height:32px;padding:0 10px;font-size:11px;background:var(--sheet);border:1px solid var(--line)}
+.v-after.is-mobile .settings-nav button.on:before{display:none}
+.v-after.is-mobile .settings-nav .nav-note{display:none}
+.v-after.is-mobile .settings-content{padding:20px 16px 84px}
+.v-after.is-mobile .save-bar{left:0;padding:0 16px}
+.v-after.is-mobile .config-card{padding:11px;gap:9px;flex-wrap:wrap}
+.v-after.is-mobile .config-actions{width:100%;margin-left:47px}
+.v-after.is-mobile .profile-page{padding:22px 16px 86px}
+.v-after.is-mobile .identity-card{padding:15px;gap:11px;flex-wrap:wrap}
+.v-after.is-mobile .identity-avatar{width:52px;height:52px;border-radius:16px}
+.v-after.is-mobile .identity-card .right{width:100%;margin-left:63px}
+.v-after.is-mobile .profile-grid{grid-template-columns:1fr}
+.v-after.is-mobile .danger-zone{flex-wrap:wrap}
+.v-after.is-mobile .danger-zone .right{width:100%;margin-left:52px}
+.v-after.is-mobile .admin-page{padding:20px 16px 86px}
+.v-after.is-mobile .admin-toolbar .mini-search{width:100%}
+.v-after.is-mobile .auth-split{grid-template-columns:1fr;min-height:620px;padding-bottom:62px}
+.v-after.is-mobile .auth-story{padding:26px 22px 22px;min-height:210px;justify-content:flex-start}
+.v-after.is-mobile .auth-story .brand{margin-bottom:18px}
+.v-after.is-mobile .auth-story h1{font-size:27px}
+.v-after.is-mobile .auth-story>p{font-size:12px;margin-bottom:0;max-width:100%}
+.v-after.is-mobile .story-stack{display:none}
+.v-after.is-mobile .auth-form-side{padding:24px 22px 40px}
+.v-after.is-mobile .auth-form h2{font-size:22px}
+/* ============ APP SHELL / BEFORE ============ */
+.v-before{--page:#FFFFFF;--panel:#FFFFFF;--subtle:#F3F4F6;--hover:#E8EAED;--text:#202124;--text2:#5F6368;--muted:#9AA0A6;--border:#E8EAED;--border2:#DADCE0;--blue:#1A73E8;--blue-soft:#EAF2FF;--green:#188038;--red:#D93025;background:var(--page);color:var(--text);font-family:'Noto Sans SC',system-ui,sans-serif;font-size:12.5px;line-height:1.5;min-height:560px}
+.v-before *{box-sizing:border-box}
+.v-before button{font:inherit;color:inherit}
+.v-before .topbar{height:56px;display:flex;align-items:center;gap:8px;padding:0 24px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.6)}
+.v-before .brand{display:flex;align-items:center;gap:8px;font-family:'Space Grotesk','Noto Sans SC',sans-serif;font-size:16px;font-weight:700;color:var(--blue)}
+.v-before .brand-mark{width:20px;height:16px;border:2px solid var(--blue);border-radius:2px;position:relative}
+.v-before .brand-mark:after{content:'';position:absolute;left:-2px;top:3px;right:0;height:2px;background:var(--blue)}
+.v-before .spacer{flex:1}
+.v-before .page{padding:28px 32px}
+.v-before .head-row{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+.v-before .title{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.v-before .count{font-size:11px;color:var(--muted);background:var(--subtle);padding:1px 8px;border-radius:999px}
+.v-before .btn{height:36px;padding:0 14px;border-radius:8px;background:var(--blue);color:#fff;font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+.v-before .btn.outline{border:1px solid var(--border2);background:#fff;color:var(--text2)}
+.v-before .search{height:36px;width:200px;border-radius:8px;border:1px solid var(--border);background:#fff;padding:0 10px;font-size:12px;color:var(--muted)}
+.v-before .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.v-before .nbcard{height:160px;border:2px dashed var(--border2);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:11.5px;background:#fff}
+.v-before .nbcard .plus{width:40px;height:40px;border-radius:8px;background:var(--hover);display:grid;place-items:center;font-size:18px;color:var(--text2)}
+.v-before .nbcard.filled{position:relative;align-items:flex-start;justify-content:flex-start;padding:14px;border:1px solid var(--border);text-align:left;color:var(--text)}
+.v-before .nbcard.filled:before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--blue),#80cbc4)}
+.v-before .nbcard .ico{width:32px;height:32px;border-radius:8px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;margin-bottom:9px}
+.v-before .nbcard b{font-size:12px}
+.v-before .nbcard small{font-size:10px;color:var(--muted)}
+.v-before .nbcard .meta{margin-top:auto;font-size:9.5px;color:var(--muted)}
+.v-before .tabs{display:flex;gap:4px;background:var(--subtle);border-radius:8px;padding:4px;width:fit-content;flex-wrap:wrap;max-width:100%}
+.v-before .tab{height:32px;padding:0 12px;border-radius:6px;font-size:11.5px;color:var(--text2);white-space:nowrap}
+.v-before .tab.on{background:var(--blue);color:#fff}
+.v-before .card{border:1px solid var(--border);border-radius:12px;padding:18px;background:#fff}
+.v-before .empty-note{text-align:center;color:var(--muted);font-size:12px;padding:34px 0 22px}
+.v-before .dash{width:100%;padding:15px;border:1px dashed var(--border2);border-radius:8px;color:var(--muted);font-size:12px;text-align:center;background:#fff}
+.v-before .avatar{width:64px;height:64px;border-radius:50%;background:#BBDEFB;color:#fff;display:grid;place-items:center;font-size:22px}
+.v-before .field{margin-bottom:14px}
+.v-before .field label{display:block;font-size:12px;color:var(--text2);margin-bottom:6px;font-weight:500}
+.v-before .input{width:100%;height:38px;border-radius:8px;border:1px solid var(--border);background:var(--subtle);padding:0 10px;font-size:12.5px;color:var(--text)}
+.v-before .authwrap{min-height:504px;display:grid;place-items:center;padding:20px;position:relative;overflow:hidden}
+.v-before .authwrap:before,.v-before .authwrap:after{content:'';position:absolute;width:280px;height:280px;border-radius:50%;background:rgba(26,115,232,.04);filter:blur(30px)}
+.v-before .authwrap:before{left:-80px;top:40px}.v-before .authwrap:after{right:-80px;bottom:20px;background:rgba(0,137,123,.04)}
+.v-before .authcard{width:360px;padding:28px;position:relative}
+.v-before .authcard h2{font-size:18px;font-weight:600;margin:0 0 4px}
+.v-before .authcard .sub{color:var(--text2);font-size:12px;margin:0 0 20px}
+.v-before .err{background:#FDE7E9;border:1px solid #F6C7CB;color:#C5221F;border-radius:8px;padding:8px 10px;font-size:11.5px;margin-bottom:12px}
+.v-before .authlink{text-align:center;font-size:11.5px;color:var(--muted);margin-top:14px}
+.v-before .wbtop{height:40px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--border);color:var(--text);font-size:12.5px;font-weight:600}
+.v-before .cols{display:flex;height:464px}
+.v-before .col{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--border)}
+.v-before .col:last-child{border-right:0}
+.v-before .col.left,.v-before .col.right{width:25%}.v-before .col.center{flex:1}
+.v-before .colhead{height:34px;display:flex;align-items:center;padding:0 12px;color:var(--muted);font-size:11px;border-bottom:1px solid var(--border)}
+.v-before .colbody{padding:8px;color:var(--text2);font-size:11.5px}
+.v-before .row{padding:8px;border-radius:6px;display:flex;gap:6px;margin-bottom:2px}
+.v-before .row.on{background:var(--blue-soft)}
+.v-before .chat{padding:14px;display:flex;flex-direction:column;gap:10px;font-size:12px}
+.v-before .bub{background:var(--subtle);border-radius:8px;padding:8px 10px;max-width:90%}
+.v-before .bub.me{align-self:flex-end;background:var(--blue-soft)}
+.v-before .compose{margin:auto 10px 10px;height:38px;border:1px solid var(--border2);border-radius:8px;background:#fff;display:flex;align-items:center;padding:0 10px;color:var(--muted);font-size:12px}
+.v-before .adminbar{display:flex;gap:8px;margin-bottom:14px}
+.v-before .adminbar .search{flex:1;width:auto}
+.v-before .emptypage{height:360px;display:grid;place-items:center;color:var(--muted);font-size:12.5px}
+.v-before .profilestack{width:420px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.v-before .profilestack h3{font-size:13px;font-weight:600;margin-bottom:12px}
+.v-before .save-sm{background:#BBDEFB;color:#fff;border-radius:6px;padding:6px 12px;font-size:11.5px;margin-left:auto;display:block;width:fit-content}
+.v-before .table{width:100%;border-collapse:collapse;border:1px solid var(--border);background:#fff}
+.v-before th{text-align:left;font-size:11px;font-weight:600;color:var(--muted);padding:10px 12px;background:var(--subtle);border-bottom:1px solid var(--border)}
+.v-before td{padding:12px;border-bottom:1px solid var(--border);font-size:12px}
+.v-before .badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:10.5px;background:var(--subtle);color:var(--text2)}
+.v-before .badge.green{background:#E6F4EA;color:var(--green)}
+.v-before .spinner{width:22px;height:22px;border:2px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 10px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.v-before .state-page{min-height:504px;display:grid;place-items:center;color:var(--muted);font-size:12.5px;text-align:center;padding:30px}
+.workspace.pair-mode{grid-template-columns:1fr}
+.workspace.pair-mode .annotations{position:static}
+.workspace.pair-mode .a-list{max-height:none}
+/* responsive demo */
+@media(max-width:1250px){.workspace{grid-template-columns:1fr}.annotations{position:static}.a-list{max-height:none}.frames.pair{grid-template-columns:1fr 1fr}.intro-hero{grid-template-columns:1fr}.mechanisms{grid-template-columns:1fr 1fr}}
+@media(max-width:820px){.demo-main{padding:12px}.demo-title-row{gap:8px}.demo-title span{display:none}.demo-control label{display:none}.frames.pair{grid-template-columns:1fr}.mechanisms{grid-template-columns:1fr}.intro-copy{padding:24px}.intro-copy h1{font-size:28px}.swatches{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:1500px){.frames.pair .topbar .mainnav button{padding:0 7px;font-size:12px}.frames.pair .command-trigger{min-width:60px}.frames.pair .command-trigger span,.frames.pair .command-trigger kbd{display:none}.frames.pair .command-trigger{justify-content:center}.frames.pair .topbar{padding:0 14px;gap:10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="demo-bar">
+  <div class="demo-title-row">
+    <div class="demo-title">YoudaoNoteLM <span>Research Desk · 现代 UI 设计演示</span></div>
+    <div class="demo-spacer"></div>
+    <div class="demo-control"><label for="stateSelect">状态</label><select id="stateSelect" class="demo-select"></select></div>
+    <button class="demo-btn on" id="themeBtn">浅色</button>
+    <button class="demo-btn on" id="notesBtn">标注</button>
+  </div>
+  <nav class="demo-tabs" id="pageTabs" aria-label="演示页面"></nav>
+</header>
+<main class="demo-main">
+  <section class="intro" id="intro">
+    <div class="intro-hero">
+      <div class="intro-copy">
+        <div class="eyebrow">Design direction / 2026</div>
+        <h1>研究画布，而不是又一个聊天框。</h1>
+        <p>YoudaoNoteLM 的核心是把资料、对话与生成结果放在同一张研究桌上。新版保留现有 IA 与三栏工作台，用“研究起点 Composer、证据架、折角书签、Studio 生成坞”四个机制建立辨识度；品牌蓝、浅白底与克制的中性色不变。</p>
+        <div class="direction"><span class="direction-chip">保留 IA</span><span class="direction-chip">品牌蓝 #1A73E8</span><span class="direction-chip">Composer-first</span><span class="direction-chip">Evidence rail</span><span class="direction-chip">Paper surfaces</span></div>
+      </div>
+      <div class="intro-tokens">
+        <h2>令牌 / Tokens</h2>
+        <div class="swatches">
+          <div><div class="swatch" style="background:#F4F6FA"></div><small>Canvas</small></div>
+          <div><div class="swatch" style="background:#FFFFFF"></div><small>Sheet</small></div>
+          <div><div class="swatch" style="background:#1A73E8"></div><small>Brand</small></div>
+          <div><div class="swatch" style="background:#131722"></div><small>Ink</small></div>
+          <div><div class="swatch" style="background:#00897B"></div><small>Evidence</small></div>
+        </div>
+        <div class="token-row"><span>字体</span><b>Space Grotesk + Noto Sans SC</b></div>
+        <div class="token-row"><span>元信息</span><b>JetBrains Mono</b></div>
+        <div class="token-row"><span>圆角</span><b>10 / 16 / 20px</b></div>
+        <div class="token-row"><span>间距</span><b>4 / 8 / 16 / 24 / 32 / 48 / 64</b></div>
+        <div class="token-row"><span>设计基准</span><b>1440 桌面</b></div>
+      </div>
+    </div>
+    <div class="mechanisms">
+      <div class="mechanism"><div class="m-head"><span class="m-icon" id="m1"></span><h3>Composer-first</h3></div><p>Mobbin 上 AI 生产力产品常见的“提问或添加上下文”入口。</p><div class="adapt">→ 转化为 YoudaoNoteLM 的“研究起点”：一个问题或一份资料都能开始，不改变笔记本 IA。</div></div>
+      <div class="mechanism"><div class="m-head"><span class="m-icon" id="m2"></span><h3>Inline evidence</h3></div><p>Refero 中 Perplexity 类产品的回答 + 引用源可信度呈现。</p><div class="adapt">→ 引用 chip 与左侧证据架双向高亮，回到原文，而不是只给一个链接。</div></div>
+      <div class="mechanism"><div class="m-head"><span class="m-icon" id="m3"></span><h3>Command bar</h3></div><p>Linear / Raycast 式键盘优先导航。</p><div class="adapt">→ 顶栏搜索升级为命令触发，不新增页面。</div></div>
+      <div class="mechanism"><div class="m-head"><span class="m-icon" id="m4"></span><h3>Studio dock</h3></div><p>现代 AI 工具把生成任务放在上下文旁，而不是弹窗。</p><div class="adapt">→ 右栏固定为生成坞：任务进度、结果、导出都在视线内。</div></div>
+      <div class="mechanism"><div class="m-head"><span class="m-icon" id="m5"></span><h3>Paper surfaces</h3></div><p>当代 AI 工具用“画布 / 纸面 / 轨道”三层表面区分信息，而不是堆阴影。</p><div class="adapt">→ 1440 桌面用画布 + 纸面 + 证据架三层面料，密度更安静。</div></div>
+      <div class="mechanism"><div class="m-head"><span class="m-icon" id="m6"></span><h3>State completeness</h3></div><p>Checklist Design 的空、加载、部分失败、失败、无权限、超时清单。</p><div class="adapt">→ 每个页面都能切换六种状态；错误给原因和下一步，不用空页面或无限 spinner。</div></div>
+    </div>
+    <div class="intro-note"><b>刻意不做：</b>奶油色 + 衬线、紫蓝渐变 hero、满屏玻璃拟态、彩虹标签、无意义的阴影堆叠。新意集中在“研究画布”的入口与证据关系上，其余保持安静。参考站用于提取机制，不复制界面。</div>
+  </section>
+  <section class="stage show" id="stage">
+    <div class="stage-toolbar">
+      <div class="mode-switch" id="modeSwitch" aria-label="对比模式"><button class="mode-btn active" data-mode="after">After</button><button class="mode-btn" data-mode="before">Before</button><button class="mode-btn" data-mode="pair">并排对比</button></div>
+      <span class="stage-hint" id="stageHint">默认展示新版；可切 Before 或并排逐项对比。</span>
+    </div>
+    <div class="workspace" id="workspace">
+      <div class="frames single" id="frames"></div>
+      <aside class="annotations" id="annotations"><header><div><h2>本页标注</h2><div class="a-sub">保留 / 修改 / 新增</div></div></header><div class="legend-key"><span class="key keep">保留</span><span class="key change">修改</span><span class="key new">新增</span></div><div class="a-list" id="aList"></div><div class="a-foot">标注为设计意图，不代表已写入项目代码。</div></aside>
+    </div>
+  </section>
+</main>
+<script>
+/* ---------- icons ---------- */
+const I={
+ book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+ shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+ moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/>',
+ bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
+ chevron:'<path d="m9 18 6-6-6-6"/>',
+ down:'<path d="m6 9 6 6 6-6"/>',
+ left:'<path d="m15 18-6-6 6-6"/>',
+ more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+ file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>',
+ sheet:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+ link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+ mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/>',
+ brain:'<path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.5 1.5A2.5 2.5 0 0 1 3 18.5v-1A2.5 2.5 0 0 1 3.5 13 2.5 2.5 0 0 1 3 8v-.5A2.5 2.5 0 0 1 5.5 3 2.5 2.5 0 0 1 9.5 2Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.5 1.5A2.5 2.5 0 0 0 21 18.5v-1a2.5 2.5 0 0 0-.5-4.5A2.5 2.5 0 0 0 21 8v-.5a2.5 2.5 0 0 0-2.5-4.5A2.5 2.5 0 0 0 14.5 2Z"/>',
+ db:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>',
+ sparkles:'<path d="m12 3-1.8 5.2L5 10l5.2 1.8L12 17l1.8-5.2L19 10l-5.2-1.8Z"/><path d="m5 3-.8 2.2L2 6l2.2.8L5 9l.8-2.2L8 6l-2.2-.8Z"/>',
+ send:'<path d="m5 12 7-7 7 7M12 5v14"/>',
+ copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+ refresh:'<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>',
+ check:'<path d="m5 12 4 4L19 6"/>',
+ alert:'<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+ lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+ mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+ eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+ x:'<path d="M18 6 6 18M6 6l12 12"/>',
+ download:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+ trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6M10 11v6M14 11v6"/>',
+ edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+ grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+ message:'<path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/>',
+ layers:'<path d="m12 2 10 6-10 6L2 8Z"/><path d="m2 12 10 6 10-6M2 16l10 6 10-6"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ filter:'<path d="M4 5h16M7 12h10M10 19h4"/>',
+ logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
+ key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l3 3"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/>',
+ upload:'<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+ map:'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15M15 6v15"/>',
+ play:'<path d="m8 5 11 7-11 7Z"/>',
+ quiz:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .6-1.5 1-1.5 2M12 16h.01"/>',
+ home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>'
+};
+function ic(n,s=18){return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]||I.book}</svg>`}
+function fillIcons(){document.getElementById('m1').innerHTML=ic('sparkles',16);document.getElementById('m2').innerHTML=ic('link',16);document.getElementById('m3').innerHTML=ic('search',16);document.getElementById('m4').innerHTML=ic('layers',16);document.getElementById('m5').innerHTML=ic('grid',16);document.getElementById('m6').innerHTML=ic('shield',16)}
+/* ---------- data ---------- */
+const PAGES=[
+ {id:'home',name:'Home',no:'01'},
+ {id:'workbench',name:'工作台',no:'02'},
+ {id:'settings',name:'设置',no:'03'},
+ {id:'profile',name:'个人中心',no:'04'},
+ {id:'auth',name:'登录 / 注册',no:'05'},
+ {id:'admin',name:'后台管理',no:'06'}
+];
+const STATES=[['normal','正常'],['empty','空'],['loading','加载'],['partial','部分失败'],['failure','完全失败'],['forbidden','无权限'],['timeout','超时']];
+const NOTES={
+ home:[
+  ['保留','笔记本网格与新建入口','IA 不变，仍以“我的笔记本”为 Home 主体。'],
+  ['修改','顶栏导航','品牌 / 页面导航保留，搜索升级为命令触发。'],
+  ['新增','研究起点 Composer','一个问题或一份资料都能开始；不替代笔记本，只增加入口。'],
+  ['修改','笔记本卡片','去掉渐变顶条与大方块虚线，改为书脊 + 折角书签，信息更具体。'],
+  ['新增','继续研究','把最近笔记本放在首屏，减少回访成本。'],
+  ['新增','六类状态','空态给模板；加载用骨架；部分失败保留成功内容并标出失败项。']
+ ],
+ workbench:[
+  ['保留','三栏工作台','Sources 25% / Chat 50% / Notes 25% 与可调宽能力不变。'],
+  ['修改','来源面板','升级为“证据架”：类型筛选、状态点、行内失败原因。'],
+  ['新增','引用双向高亮','hover 回答中的引用 chip，左侧对应来源同步高亮。'],
+  ['修改','对话气泡','用户消息短气泡；AI 回答改为开放式排版，阅读宽度更舒适。'],
+  ['修改','输入框','上下文 chip 进入 Composer，聚焦有品牌蓝光环，发送键明确。'],
+  ['修改','Studio','分段 Tab + 任务卡 + 结果卡，生成过程不弹窗。']
+ ],
+ settings:[
+  ['保留','七个配置分类','基础模型、向量化、搜索、语音、精排、记忆、有道云不变。'],
+  ['修改','Tab 形态','七个分类改为桌面左侧垂直导航，分类不删。'],
+  ['新增','分类说明','每个分类一句用途，减少“这是干什么的”疑问。'],
+  ['修改','配置卡','模型名、用途、连接状态、测试操作分层呈现。'],
+  ['新增','未保存条','有修改才出现，可放弃或保存；不自动覆盖。'],
+  ['新增','无权限 / 超时','403 明确说明；超时提供重试，不转圈。']
+ ],
+ profile:[
+  ['保留','个人中心维持现状旧版','按 owner 要求，本页不套 Research Desk，保持现有 ProfilePage 的样式与结构。'],
+  ['保留','账户卡','头像、昵称、邮箱与上传说明保留现有呈现。'],
+  ['保留','修改用户名','用户名可编辑、邮箱只读、保存按钮在卡片右下。'],
+  ['保留','修改密码','当前密码 + 新密码 + 修改密码按钮。'],
+  ['保留','危险操作','注销账号卡片与二次确认弹窗（密码 + 邮箱验证码）。'],
+  ['说明','仅此页例外','其余五页按 Research Desk；本页既非新版设计，也不是旧的 before-after 页面。']
+ ],
+ auth:[
+  ['保留','邮箱密码登录 / 注册','字段、验证码、滑块验证、忘记密码入口不变。'],
+  ['修改','桌面布局','居中单卡改为左品牌叙事 + 右表单。'],
+  ['新增','产品证据预览','左侧用资料卡与引用关系说明产品价值，不用装饰插画。'],
+  ['修改','输入与错误','44px 触控高度、可见焦点、具体错误文案。'],
+  ['新增','提交状态','登录中 / 验证码发送中 / 账号禁用 / 超时均可演示。']
+ ],
+ admin:[
+  ['保留','用户 / 系统配置 / 反馈','后台三个主分类与用户表格字段不变。'],
+  ['修改','Tab 与搜索','分段 Tab + 命令式搜索，弱化次要按钮。'],
+  ['修改','数据表格','清晰表头、状态徽章、用户头像、分页。'],
+  ['新增','六类状态','空用户、加载骨架、部分失败、失败、无权限、超时。'],
+  ['保留','管理员入口','仍从头像菜单进入，不进入普通用户导航。']
+ ]
+};
+let page='home',mode='after',state='normal',view='desktop',theme='light',notes=true;
+const $=s=>document.querySelector(s);
+/* ---------- shared after components ---------- */
+function brand(){return `<div class="brand"><span class="brand-mark">${ic('book',16)}</span>YoudaoNoteLM</div>`}
+function topbar(active,mobile){
+ const nav=!mobile?`<nav class="mainnav" aria-label="主导航"><button class="${active==='home'?'on':''}">首页</button><button class="${active==='settings'?'on':''}">设置</button><button class="${active==='profile'?'on':''}">个人中心</button><button class="${active==='admin'?'on':''}">管理</button></nav>`:'';
+ return `<header class="topbar">${brand()}${nav}<button class="command-trigger" aria-label="搜索或跳转">${ic('search',15)}<span>搜索或跳转…</span><kbd>⌘ K</kbd></button><div class="top-actions"><button class="icon-btn" aria-label="切换主题">${ic(theme==='light'?'moon':'sun',17)}</button><button class="icon-btn" aria-label="通知">${ic('bell',17)}</button><button class="avatar-btn" aria-label="账户菜单">林</button></div></header>`
+}
+function mobileTabs(active){return `<nav class="mobile-tabbar" aria-label="移动导航"><button class="${active==='home'?'on':''}">${ic('home',19)}首页</button><button>${ic('search',19)}搜索</button><button class="fab" aria-label="新建笔记本">${ic('plus',21)}</button><button class="${active==='profile'?'on':''}">${ic('user',19)}我的</button></nav>`}
+function composer(placeholder='向这些资料提问…',docked=false){return `<div class="composer ${docked?'docked':''}"><textarea aria-label="${placeholder}" placeholder="${placeholder}"></textarea><div class="composer-bottom"><button class="chip blue">${ic('book',12)} 全部笔记本 ${ic('down',11)}</button><button class="chip">${ic('plus',12)} 添加资料</button><button class="send" aria-label="发送" disabled>${ic('send',16)}</button></div></div>`}
+function afterShell(body,active,mobile){const showNav=mobile&&!['auth','workbench'].includes(active);return `<div class="v-after ${theme==='dark'?'dark':''} ${mobile?'is-mobile':''}">${active==='auth'?'':topbar(active,mobile)}<main class="app-main">${body}</main>${showNav?mobileTabs(active):''}</div>`}
+function stateCard(type,title,desc,actions='',extra=''){
+ const map={empty:['book',''],loading:['clock',''],partial:['alert','warn'],failure:['alert','error'],forbidden:['lock','warn'],timeout:['clock','warn']};
+ const [icn,cls]=map[type]||map.empty;
+ return `<div class="state-page"><div class="state-card ${cls}"><div class="state-icon">${ic(icn,24)}</div><h2>${title}</h2><p>${desc}</p><div class="state-actions">${actions}</div>${extra}</div></div>`
+}
+function stateFor(p,type){
+ const retry=`<button class="btn">${ic('refresh',15)} 重试</button>`;
+ const back=`<button class="btn secondary">返回首页</button>`;
+ const copy={
+  home:[
+   ['还没有笔记本','把你的资料、对话和生成结果放在一起。你可以从模板开始，也可以创建空白笔记本。',`<button class="btn">${ic('plus',15)} 新建笔记本</button><button class="btn secondary">从模板开始</button>`],
+   ['正在加载笔记本…','正在获取你的研究资料。',``],
+   ['3 个笔记本加载失败','已显示的笔记本不受影响。失败项可单独重试。',retry],
+   ['笔记本加载失败','没有获取到你的笔记本。请检查网络后重试。',retry+back],
+   ['你没有访问权限','当前账户无法查看这些笔记本。请联系管理员开通权限。',back],
+   ['请求超时','网络响应超过 10 秒。你的资料未丢失，请重试。',retry]
+  ],
+  workbench:[
+   ['这个笔记本还没有资料','从本地、有道云笔记或网页添加第一个来源，然后开始对话。',`<button class="btn">${ic('upload',15)} 添加资料</button>`],
+   ['正在打开笔记本…','正在加载资料与对话记录。',``],
+   ['1 个来源解析失败','其余 2 个来源可以正常对话。失败来源已保留在证据架中。',`<button class="btn">${ic('refresh',15)} 重试失败来源</button>`],
+   ['对话连接失败','回答没有生成。你的问题已保留，可以重新发送。',`<button class="btn">重新发送</button>`],
+   ['无权访问这个笔记本','这个笔记本属于其他账户，或你没有查看权限。',back],
+   ['连接超时','生成已暂停。已接收的内容会保留，继续时可从断点恢复。',`<button class="btn">继续生成</button>`]
+  ],
+  settings:[
+   ['还没有配置','添加基础模型后，才能开始对话与生成。',`<button class="btn">${ic('plus',15)} 添加基础模型</button>`],
+   ['正在读取配置…','正在获取模型与服务配置。',``],
+   ['1 项配置测试失败','其他配置不受影响。失败项显示具体原因，可单独重试。',retry],
+   ['配置保存失败','修改尚未保存。请检查网络后重试，或放弃本次修改。',`<button class="btn">重试保存</button><button class="btn secondary">放弃修改</button>`],
+   ['需要管理员权限','系统级配置仅管理员可查看。你仍可修改个人偏好。',back],
+   ['连接超时','配置服务超过 10 秒未响应。你的输入已保留。',retry]
+  ],
+  profile:[
+   ['暂无账户资料','账户信息加载后显示在这里。',retry],
+   ['正在加载账户…','正在获取个人资料。',``],
+   ['头像上传失败','用户名修改已保存；头像未更新。请重试上传。',retry],
+   ['保存失败','你的修改尚未保存。请重试。',retry],
+   ['账户为只读状态','当前账户由管理员统一管理，无法修改资料或密码。',back],
+   ['请求超时','账户服务超过 10 秒未响应。你的输入未丢失。',retry]
+  ],
+  auth:[
+   ['欢迎回来','输入邮箱和密码继续。',``],
+   ['正在登录…','正在验证账户，请稍候。',``],
+   ['验证码已发送，但登录未完成','检查邮箱后输入验证码继续。',``],
+   ['登录失败','邮箱或密码不正确。请检查后重试。',`<button class="btn">重新登录</button>`],
+   ['账号已被禁用','如有疑问，请联系管理员。',back],
+   ['登录请求超时','网络响应超过 10 秒。请检查网络后重试。',retry]
+  ],
+  admin:[
+   ['还没有用户','新注册的用户会出现在这里。',``],
+   ['正在加载用户…','正在获取用户列表。',``],
+   ['部分用户加载失败','已显示 18 位用户；另有 2 位用户信息获取失败。',retry],
+   ['用户列表加载失败','没有获取到用户数据。请重试。',retry],
+   ['需要管理员权限','只有管理员可以查看后台。',back],
+   ['请求超时','用户服务超过 10 秒未响应。',retry]
+  ]
+ };
+ return copy[p][['empty','loading','partial','failure','forbidden','timeout'].indexOf(type)];
+}
+/* ---------- after pages ---------- */
+function afterHome(mobile){
+ const cards=[
+  ['产品研究笔记','3 个来源 · 12 次对话','2 小时前','#1A73E8','book'],
+  ['增长实验复盘','5 个来源 · 8 次对话','昨天','#00897B','layers'],
+  ['论文阅读','2 个来源 · 5 次对话','3 天前','#6E56CF','file'],
+  ['会议纪要','7 个来源 · 4 次对话','上周','#B06000','message']
+ ];
+ return `<div class="home"><section class="home-hero"><div class="eyebrow">Research start</div><h1>今天想弄懂点什么？</h1><p>从一份资料或一个问题开始。</p>${composer('提问，或把 PDF、链接、笔记拖进来')}<div class="quick-prompts"><button>精读一篇论文</button><button>整理会议纪要</button><button>做一份阅读测验</button></div></section><section class="home-section"><div class="section-head"><h2>继续研究</h2><div class="right"><button class="btn ghost sm">查看全部 ${ic('chevron',13)}</button></div></div><div class="continue-grid"><button class="continue-card"><span class="continue-icon">${ic('message',18)}</span><span><b>产品研究笔记</b><small>上次：留存下降的主要原因是什么？</small></span><span class="arrow">${ic('chevron',15)}</span></button><button class="continue-card"><span class="continue-icon">${ic('file',18)}</span><span><b>论文阅读</b><small>上次：第三章的实验设计</small></span><span class="arrow">${ic('chevron',15)}</span></button></div></section><section class="home-section"><div class="section-head"><h2>我的笔记本 <span class="count">4</span></h2><div class="right"><div class="mini-search">${ic('search',13)} 搜索笔记本…</div><button class="btn secondary sm">${ic('plus',14)} 新建笔记本</button></div></div><div class="notebook-grid">${cards.map(c=>`<button class="notebook-card" style="--spine:${c[3]}"><span class="fold"></span><span class="nb-icon">${ic(c[4],17)}</span><h3>${c[0]}</h3><p>${c[1]}</p><footer><span>${c[2]}</span><span class="open">打开 →</span></footer></button>`).join('')}<button class="notebook-card new"><span class="nb-icon">${ic('plus',18)}</span><h3>创建新笔记本</h3><p>把资料、对话和结果放在一起</p></button></div></section></div>`
+}
+function afterWorkbench(mobile){
+ const sources=[['product-spec.md','file','s1',''],['meeting-notes.md','file','s2',''],['data-report.xlsx','sheet','s3',''],['interview.pdf','file','s4','err']];
+ const body=`<div class="workbench"><div class="wb-titlebar"><button class="icon-btn" aria-label="返回">${ic('left',16)}</button><span class="nb-name">产品研究笔记 <span class="edit">${ic('edit',12)}</span></span><span class="chip blue">${ic('book',11)} 3 个来源</span><span class="spacer"></span><button class="btn secondary sm">${ic('upload',13)} 添加来源</button><button class="icon-btn" aria-label="更多">${ic('more',16)}</button></div><div class="wb-grid"><aside class="wb-panel sources ${mobile?'mobile-active':''}"><div class="panel-head">证据架 <span class="count">4</span><div class="right"><button class="icon-btn" aria-label="筛选">${ic('filter',14)}</button></div></div><div class="source-filters"><button class="on">全部</button><button>文档</button><button>数据</button><button>网页</button></div><div class="source-list">${sources.map(s=>`<div class="source-row" data-source="${s[2]}"><span class="file-icon">${ic(s[1],14)}</span><span class="file-name">${s[0]}</span><span class="status-dot ${s[3]}" title="${s[3]?'解析失败':'已解析'}"></span></div>`).join('')}</div><button class="source-add">${ic('plus',14)} 添加资料</button></aside><section class="wb-panel chat-panel ${mobile?'':'mobile-active'}"><div class="panel-head">AI 对话 <div class="right"><button class="icon-btn" aria-label="新对话">${ic('plus',14)}</button></div></div><div class="chat-scroll"><div class="chat-intro"><h2>产品研究笔记</h2><p>基于 3 个来源提问，引用可回到原文</p></div><div class="msg user">这份资料的主要结论是什么？</div><div class="msg assistant"><div class="assistant-label">${ic('sparkles',13)} YoudaoNoteLM</div><p>留存下降的主因是新用户激活流程过长 <button class="cite" data-source="s1" aria-label="引用来源 1：product-spec.md">1</button>，且付费转化漏斗存在断点 <button class="cite" data-source="s3" aria-label="引用来源 2：data-report.xlsx">2</button>。建议先缩短首次价值路径，再验证付费墙时机。</p><div class="source-refs"><button class="source-ref" data-source="s1">${ic('file',11)} product-spec.md · p.1</button><button class="source-ref" data-source="s3">${ic('sheet',11)} data-report.xlsx</button></div><div class="msg-actions"><button aria-label="复制">${ic('copy',13)}</button><button aria-label="生成笔记">${ic('edit',13)}</button><button aria-label="重新生成">${ic('refresh',13)}</button></div></div></div>${composer('向这些资料提问…',true)}</section><aside class="wb-panel studio ${mobile?'':'mobile-active'}"><div class="panel-head">Studio <span class="count">生成坞</span></div><div class="studio-tabs"><button class="on">${ic('edit',12)} 笔记</button><button>${ic('map',12)} 导图</button><button>${ic('play',12)} 演示</button><button>${ic('quiz',12)} 测验</button></div><div class="studio-body"><div class="task-card"><header>${ic('sparkles',13)} 留存分析摘要 <span class="badge blue">生成中</span></header><div class="progress" role="progressbar" aria-valuenow="64" aria-valuemin="0" aria-valuemax="100"><i></i></div><small>正在整理第 2 / 3 段…</small></div><div class="result-card"><header>${ic('edit',13)} 激活流程清单 <span class="badge green">已完成</span></header><p>6 个要点 · 2 分钟前</p></div><div class="result-card"><header>${ic('map',13)} 增长实验脑图 <span class="badge green">已完成</span></header><p>12 个节点 · 昨天</p></div></div></aside></div>${mobile?`<nav class="mobile-panel-tabs"><button class="${mobile?'on':''}">${ic('layers',18)}资料</button><button>${ic('message',18)}对话</button><button>${ic('sparkles',18)}Studio</button></nav>`:''}</div>`;
+ return body;
+}
+function afterSettings(mobile){
+ const cats=[['settings','基础模型'],['db','向量化'],['search','搜索引擎'],['mic','语音识别'],['brain','精排模型'],['layers','长期记忆'],['book','有道云笔记']];
+ return `<div class="settings-layout"><aside class="settings-nav"><h1>设置</h1><nav>${cats.map((c,i)=>`<button class="${i===0?'on':''}">${ic(c[0],16)} ${c[1]}</button>`).join('')}</nav><div class="nav-note">配置仅对当前账户生效。密钥会加密保存，不会在界面回显。</div></aside><section class="settings-content"><div class="content-head"><h2>基础模型</h2><p>配置对话与内容生成使用的模型和密钥。</p></div><div class="config-list"><div class="config-card"><span class="config-icon">${ic('sparkles',18)}</span><div><h3>GPT-5 <span class="badge green">连接正常</span></h3><p>用于对话与内容生成 · 已启用 · 128ms</p></div><div class="config-actions"><button class="btn secondary sm">测试</button><button class="icon-btn" aria-label="编辑">${ic('edit',14)}</button></div></div><div class="config-card"><span class="config-icon">${ic('brain',18)}</span><div><h3>Claude <span class="badge">未启用</span></h3><p>备用模型 · 用于长文阅读与生成</p></div><div class="config-actions"><button class="btn secondary sm">启用</button><button class="icon-btn" aria-label="编辑">${ic('edit',14)}</button></div></div></div><button class="add-config">${ic('plus',15)} 添加基础模型配置</button></section><div class="save-bar"><span class="dirty-dot"></span>有未保存的修改<div class="right"><button class="btn ghost sm">放弃</button><button class="btn sm">保存修改</button></div></div></div>`
+}
+function afterProfile(mobile){
+ const card='background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:24px;margin-bottom:24px';
+ const h3='font-size:14px;font-weight:600;color:var(--ink);margin:0 0 16px;display:block';
+ const label='display:block;font-size:12px;color:var(--ink2);margin-bottom:6px;font-weight:500';
+ const inp='display:flex;align-items:center;gap:8px;height:40px;border:1px solid var(--line2);border-radius:8px;background:var(--rail);padding:0 10px;color:var(--muted);font-size:13px';
+ return `<div style="height:100%;overflow-y:auto"><div style="max-width:672px;margin:0 auto;padding:32px"><div style="display:flex;align-items:center;gap:12px;margin-bottom:32px"><button class="icon-btn" aria-label="返回" style="color:var(--muted)">${ic('left',18)}</button><span style="color:var(--blue);display:grid;place-items:center">${ic('user',22)}</span><h1 style="font-size:20px;font-weight:700;color:var(--ink);margin:0">个人中心</h1></div><div style="${card}"><div style="display:flex;align-items:center;gap:24px"><div style="position:relative;width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,color-mix(in srgb,var(--blue) 30%,transparent),color-mix(in srgb,var(--teal) 30%,transparent));border:2px solid color-mix(in srgb,var(--blue) 30%,transparent);display:grid;place-items:center;color:var(--blue)">${ic('user',32)}<span style="position:absolute;right:-2px;bottom:-2px;width:24px;height:24px;border-radius:50%;background:var(--sheet);border:1px solid var(--line2);display:grid;place-items:center;color:var(--ink2)">${ic('upload',12)}</span></div><div><h3 style="font-size:16px;font-weight:600;color:var(--ink);margin:0 0 2px">林岚</h3><p style="font-size:14px;color:var(--muted);margin:0">linlan@example.com</p><p style="font-size:12px;color:var(--muted);margin:4px 0 0">支持 jpg/jpeg/png，≤ 2MB，点击头像上传</p></div></div></div><div style="${card}"><h3 style="${h3}">修改用户名</h3><div style="margin-bottom:16px"><label style="${label}">用户名</label><div style="${inp}">${ic('user',16)}<input value="林岚" aria-label="用户名" style="border:0;outline:0;background:transparent;color:var(--ink);width:100%;font-size:13px"></div></div><div><label style="${label}">邮箱</label><div style="${inp};opacity:.6">${ic('mail',16)}<input value="linlan@example.com" disabled aria-label="邮箱" style="border:0;outline:0;background:transparent;color:var(--ink);width:100%;font-size:13px"></div></div><div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn sm secondary" style="color:var(--muted)">${ic('check',13)} 已保存</button></div></div><div style="${card}"><h3 style="${h3}">修改密码</h3><div style="margin-bottom:16px"><label style="${label}">当前密码</label><div style="${inp}">${ic('lock',16)}<input type="password" placeholder="输入当前密码" aria-label="当前密码" style="border:0;outline:0;background:transparent;color:var(--ink);width:100%;font-size:13px"></div></div><div><label style="${label}">新密码</label><div style="${inp}">${ic('lock',16)}<input type="password" placeholder="至少 8 位" aria-label="新密码" style="border:0;outline:0;background:transparent;color:var(--ink);width:100%;font-size:13px"></div></div><div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn sm secondary">修改密码</button></div></div><div style="${card};border-color:color-mix(in srgb,var(--red) 20%,var(--line))"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;color:var(--red)">${ic('alert',16)}<h3 style="font-size:14px;font-weight:600;color:var(--red);margin:0">危险操作</h3></div><p style="font-size:12px;color:var(--muted);margin:0 0 16px">注销账号将永久删除您的所有数据，包括笔记本、会话、资料来源等，此操作不可撤销。</p><button class="btn sm" style="background:var(--red);color:#fff">注销账号</button></div></div></div>`
+}
+function afterAuth(mobile){
+ return `<div class="auth-split"><section class="auth-story">${brand()}<h1>让资料成为<br>可对话的知识。</h1><p>把 PDF、网页与笔记放在一起，让每个回答都能回到原文。</p><div class="story-stack"><div class="story-note"><b>product-spec.md</b>新用户激活流程过长，是留存下降的主因。<span class="cite">1</span></div><div class="story-note"><b>data-report.xlsx</b>付费转化漏斗在第 3 步出现明显断点。<span class="cite">2</span></div><div class="story-note"><b>YoudaoNoteLM</b>基于 3 个来源整理出 5 个可执行建议。</div></div></section><section class="auth-form-side"><form class="auth-form"><h2>欢迎回来</h2><p class="sub">登录你的 YoudaoNoteLM 账户</p><div class="field"><label>邮箱</label><div class="input-wrap">${ic('mail',15)}<input type="email" placeholder="you@example.com" aria-label="邮箱"></div></div><div class="field"><label>密码</label><div class="input-wrap">${ic('lock',15)}<input type="password" placeholder="输入密码" aria-label="密码"><button type="button" class="icon-btn" aria-label="显示密码">${ic('eye',15)}</button></div></div><div class="auth-links"><span></span><b>忘记密码？</b></div><button class="btn" type="submit">登录</button><div class="auth-switch">还没有账户？ <b>立即注册</b></div></form></section></div>`
+}
+function afterAdmin(mobile){
+ const rows=[['林岚','linlan@example.com','正常','2026-03-02'],['陈默','chenmo@example.com','正常','2026-11-28'],['Alice','alice@example.com','已禁用','2026-12-03']];
+ return `<div class="admin-page"><div class="admin-head"><h1>后台管理</h1><span class="badge blue">管理员</span></div><div class="admin-tabs"><button class="on">用户管理</button><button>系统配置</button><button>回答反馈</button></div><div class="admin-toolbar"><div class="mini-search">${ic('search',14)} 搜索用户名或邮箱…</div><button class="btn secondary sm">${ic('filter',14)} 筛选</button></div><div class="table-wrap"><table><thead><tr><th>用户</th><th>邮箱</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td><span class="user-cell"><span class="mini-avatar">${r[0][0]}</span>${r[0]}</span></td><td>${r[1]}</td><td><span class="badge ${r[2]==='正常'?'green':'red'}">${r[2]}</span></td><td class="mono">${r[3]}</td><td><button class="icon-btn" aria-label="更多操作">${ic('more',15)}</button></td></tr>`).join('')}</tbody></table></div><div class="pagination"><span>共 20 位用户</span><span class="spacer"></span><button class="on">1</button><button>2</button><button>3</button><button>下一页</button></div></div>`
+}
+/* ---------- before pages ---------- */
+function beforeShell(body,mobile,p=''){return `<div class="v-before ${mobile?'is-mobile':''}">${p==='auth'?'':`<header class="topbar"><div class="brand"><span class="brand-mark"></span>YoudaoNoteLM</div><div class="spacer"></div><span>☾</span></header>`}<main>${body}</main></div>`}
+function beforePage(p,mobile){
+ if(p==='auth')return beforeShell(`<div class="authwrap"><div class="card authcard"><h2>登录</h2><p class="sub">欢迎回来，请登录您的账户</p><div class="field"><label>邮箱</label><input class="input" placeholder="your@email.com"></div><div class="field"><label>密码</label><input class="input" type="password" placeholder="输入密码"></div><div class="err">登录失败，请检查邮箱和密码</div><button class="btn" style="width:100%;justify-content:center">登录</button><div class="authlink">还没有账户？ <span style="color:#1A73E8">立即注册</span></div></div></div>`,mobile,p);
+ if(p==='home')return beforeShell(`<div class="page"><div class="head-row"><div class="title">我的笔记本 <span class="count">4</span></div><div class="spacer"></div><input class="search" placeholder="搜索笔记本…"><button class="btn">＋ 新建笔记本</button></div><div class="grid"><div class="nbcard"><div class="plus">＋</div>创建新笔记本</div>${[['产品研究笔记','3 个来源 · 2 小时前'],['增长实验复盘','5 个来源 · 昨天'],['论文阅读','2 个来源 · 3 天前']].map(c=>`<div class="nbcard filled"><div class="ico">▤</div><b>${c[0]}</b><small>${c[1]}</small><div class="meta">12 次对话</div></div>`).join('')}</div></div>`,mobile);
+ if(p==='workbench')return beforeShell(`<div class="wbtop">← 产品研究笔记</div><div class="cols"><div class="col left"><div class="colhead">资料来源</div><div class="colbody"><div class="row on">▤ product-spec.md</div><div class="row">▤ meeting-notes.md</div><div class="row">▤ data-report.xlsx</div></div></div><div class="col center"><div class="colhead">AI 对话</div><div class="chat"><div class="bub">这份资料的主要结论是什么？</div><div class="bub me">留存下降主因是激活流程过长，付费漏斗存在断点。</div><div class="compose">向这些资料提问…</div></div></div><div class="col right"><div class="colhead">Studio</div><div class="colbody"><div class="row">笔记</div><div class="row">思维导图</div><div class="row">演示文稿</div><div class="row">测验</div><div class="card" style="margin-top:10px;padding:10px"><b>留存分析摘要</b><div style="font-size:10px;color:#9AA0A6">2 分钟前</div></div></div></div></div>`,mobile);
+ if(p==='settings')return beforeShell(`<div class="page"><div class="head-row"><div class="title">← ⚙ 设置</div></div><div class="tabs"><div class="tab on">基础模型</div><div class="tab">向量化</div><div class="tab">搜索引擎</div><div class="tab">语音识别</div><div class="tab">精排模型</div><div class="tab">长期记忆</div><div class="tab">有道云笔记</div></div><div class="empty-note">暂无配置，点击下方按钮添加</div><div class="dash">＋ 添加基础模型配置</div></div>`,mobile);
+ if(p==='profile')return beforeShell(`<div class="page"><div class="head-row"><div class="title">← 个人中心</div></div><div class="profilestack"><div class="card"><div style="display:flex;gap:14px;align-items:center"><div class="avatar">♙</div><div><b style="font-size:14px">演示用户</b><div style="color:#5F6368;font-size:11.5px">demo@example.com</div><div style="color:#9AA0A6;font-size:10.5px">支持 jpg/jpeg/png，≤ 2MB，点击头像上传</div></div></div></div><div class="card"><h3>修改用户名</h3><div class="field"><label>用户名</label><input class="input" value="演示用户"></div><div class="field"><label>邮箱</label><input class="input" value="demo@example.com"></div><button class="save-sm">保存</button></div><div class="card"><h3>修改密码</h3><div class="field"><label>当前密码</label><input class="input" type="password"></div></div></div></div>`,mobile);
+ return beforeShell(`<div class="page"><div class="head-row"><div class="title">← 后台管理</div></div><div class="tabs"><div class="tab on">用户管理</div><div class="tab">系统配置</div><div class="tab">回答反馈</div></div><div class="adminbar"><input class="search" placeholder="搜索用户名或邮箱…"><button class="btn">搜索</button></div><table class="table"><thead><tr><th>用户</th><th>邮箱</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead><tbody><tr><td>演示用户</td><td>demo@example.com</td><td><span class="badge green">正常</span></td><td>2026-12-01</td><td>⋯</td></tr><tr><td>Alice</td><td>alice@example.com</td><td><span class="badge green">正常</span></td><td>2026-12-03</td><td>⋯</td></tr></tbody></table></div>`,mobile);
+}
+/* ---------- render ---------- */
+function afterPage(p,mobile){
+ if(p==='auth'&&state==='empty')return afterShell(afterAuth(mobile),p,mobile);
+ if(state!=='normal'){
+  if(state==='loading'&&(p==='home'||p==='admin')){
+   const sk=`<div class="page" style="padding:28px 32px"><div class="section-head"><h2>我的笔记本</h2></div><div class="notebook-grid">${Array.from({length:6},()=>`<div class="skeleton-card"><div class="skeleton sk-icon"></div><div class="skeleton sk-line"></div><div class="skeleton sk-line short"></div></div>`).join('')}</div></div>`;
+   return afterShell(sk,p,mobile);
+  }
+  const [title,desc,actions]=stateFor(p,state);
+  return afterShell(stateCard(state,title,desc,actions),p,mobile);
+ }
+ if(p==='home')return afterShell(afterHome(mobile),p,mobile);
+ if(p==='workbench')return afterShell(afterWorkbench(mobile),p,mobile);
+ if(p==='settings')return afterShell(afterSettings(mobile),p,mobile);
+ if(p==='profile')return afterShell(afterProfile(mobile),p,mobile);
+ if(p==='auth')return afterShell(afterAuth(mobile),p,mobile);
+ return afterShell(afterAdmin(mobile),p,mobile);
+}
+function beforeState(p,type){
+ if(type==='loading')return `<div class="state-page"><div class="spinner"></div>加载中...</div>`;
+ if(type==='empty')return `<div class="state-page">${p==='home'?'暂无笔记本':p==='admin'?'暂无用户':'暂无数据'}</div>`;
+ if(type==='partial')return `<div class="state-page">部分内容未显示，请刷新重试。</div>`;
+ if(type==='failure')return `<div class="state-page" style="color:#D93025">操作失败，请稍后重试。</div>`;
+ if(type==='forbidden')return `<div class="state-page">无权限</div>`;
+ return `<div class="state-page"><div class="spinner"></div>加载中...</div>`;
+}
+function render(){
+ const mobile=view==='mobile';
+ const frames=$('#frames');
+ frames.className='frames '+(mode==='pair'?'pair':'single');
+ $('#workspace').classList.toggle('pair-mode',mode==='pair');
+ if(mode==='pair'){
+  frames.innerHTML=`<div class="pane before"><div class="pane-label"><span class="dot"></span><b>BEFORE</b> 现状复刻</div><div class="app-frame ${mobile?'mobile':''}">${state==='normal'?beforePage(page,mobile):beforeShell(beforeState(page,state),mobile,page)}</div></div><div class="pane after"><div class="pane-label"><span class="dot"></span><b>AFTER</b> Research Desk</div><div class="app-frame ${mobile?'mobile':''}">${afterPage(page,mobile)}</div></div>`;
+ }else{
+  const v=mode;
+  frames.innerHTML=`<div class="pane ${v}"><div class="pane-label"><span class="dot"></span><b>${v==='after'?'AFTER':'BEFORE'}</b> ${v==='after'?'Research Desk':'现状复刻'}</div><div class="app-frame ${mobile?'mobile':''}">${v==='after'?afterPage(page,mobile):(state==='normal'?beforePage(page,mobile):beforeShell(beforeState(page,state),mobile,page))}</div></div>`;
+ }
+ const list=NOTES[page];
+ $('#aList').innerHTML=list.map((n,i)=>`<div class="a-item"><span class="a-num">${i+1}</span><div><h3><span class="key ${n[0]==='保留'?'keep':n[0]==='修改'?'change':'new'}">${n[0]}</span> ${n[1]}</h3><p>${n[2]}</p></div></div>`).join('');
+ $('#stageHint').textContent=state==='normal'?'默认展示新版；可切 Before 或并排逐项对比。':`正在演示「${STATES.find(s=>s[0]===state)[1]}」状态；Before 与 After 使用同一状态。`;
+ bindAppEvents();
+}
+function bindAppEvents(){
+ document.querySelectorAll('.cite,.source-ref').forEach(el=>{
+  el.addEventListener('mouseenter',()=>document.querySelectorAll(`.source-row[data-source="${el.dataset.source}"]`).forEach(r=>r.classList.add('cited')));
+  el.addEventListener('mouseleave',()=>document.querySelectorAll('.source-row.cited').forEach(r=>r.classList.remove('cited')));
+  el.addEventListener('focus',()=>document.querySelectorAll(`.source-row[data-source="${el.dataset.source}"]`).forEach(r=>r.classList.add('cited')));
+  el.addEventListener('blur',()=>document.querySelectorAll('.source-row.cited').forEach(r=>r.classList.remove('cited')));
+ });
+ document.querySelectorAll('.composer textarea').forEach(t=>t.addEventListener('input',()=>{const b=t.parentElement.querySelector('.send');if(b)b.disabled=!t.value.trim()}));
+ document.querySelectorAll('.mobile-panel-tabs button').forEach((b,i)=>b.onclick=()=>{document.querySelectorAll('.mobile-panel-tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.wb-panel').forEach((p,j)=>p.classList.toggle('mobile-active',i===j))});
+}
+function init(){
+ $('#pageTabs').innerHTML=`<button class="page-tab" data-page="intro">设计说明</button>`+PAGES.map(p=>`<button class="page-tab ${p.id===page?'active':''}" data-page="${p.id}"><span class="tab-no">${p.no}</span>${p.name}</button>`).join('');
+ $('#stateSelect').innerHTML=STATES.map(s=>`<option value="${s[0]}">${s[1]}</option>`).join('');
+ document.querySelectorAll('.page-tab').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.page-tab').forEach(x=>x.classList.toggle('active',x===b));
+  if(b.dataset.page==='intro'){$('#intro').classList.add('show');$('#stage').classList.remove('show')}
+  else{page=b.dataset.page;$('#intro').classList.remove('show');$('#stage').classList.add('show');render()}
+ });
+ document.querySelectorAll('.mode-btn').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll('.mode-btn').forEach(x=>x.classList.toggle('active',x===b));render()});
+ $('#stateSelect').onchange=e=>{state=e.target.value;render()};
+ $('#themeBtn').onclick=()=>{theme=theme==='light'?'dark':'light';$('#themeBtn').textContent=theme==='light'?'浅色':'深色';$('#themeBtn').classList.toggle('on',theme==='light');render()};
+ $('#notesBtn').onclick=()=>{notes=!notes;$('#notesBtn').classList.toggle('on',notes);$('#workspace').classList.toggle('no-notes',!notes);$('#annotations').style.display=notes?'':'none'};
+ fillIcons();render();
+}
+init();
+</script>
+</body>
+</html>
