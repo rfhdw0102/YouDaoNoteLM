@@ -41,7 +41,8 @@ export default function NotebookPage() {
   };
 
   useEffect(() => {
-    loadNotebook();
+    // 异步加载：加载中状态在 microtask 内设置，避免 effect 内同步 setState
+    void Promise.resolve().then(loadNotebook);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 

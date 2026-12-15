@@ -62,7 +62,7 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
-  const [hoveredSourceId, setHoveredSourceId] = useState<string | undefined>(citedSourceId);
+  const [hoveredSourceId, setHoveredSourceId] = useState<string | undefined>();
   const activeSourceId = citedSourceId ?? hoveredSourceId;
   const [showImportModal, setShowImportModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -120,10 +120,6 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
   }, [notebook?.sources, audioPreview, audioTranscribing]);
 
   // 引用 ↔ 证据架联动：hover/focus 高亮，点击定位；定位前恢复筛选与折叠
-  useEffect(() => {
-    setHoveredSourceId(citedSourceId);
-  }, [citedSourceId]);
-
   useEffect(() => onEvidenceEvent((event) => {
     if (event.type === 'hover' || event.type === 'focus') {
       setHoveredSourceId(event.sourceId);

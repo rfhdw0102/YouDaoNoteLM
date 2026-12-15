@@ -238,7 +238,6 @@ export default function SettingsPage() {
   useEffect(() => {
     if (editingId === null && !showAddForm) return;
     setDirty(JSON.stringify(formData) !== formBaselineRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData, editingId, showAddForm]);
 
   // Fetch LLM configs on mount

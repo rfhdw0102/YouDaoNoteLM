@@ -51,7 +51,7 @@ export default function LoginPage() {
     try {
       await login(email, password, captchaId, captchaX);
       navigate('/');
-    } catch (err: any) {
+    } catch (err) {
       const kind = classifyError(err);
       setErrorKind(kind);
       setError(
