@@ -234,11 +234,18 @@ export default function SettingsPage() {
   // 未保存修改跟踪（用于 SaveBar 仅在 dirty 时出现）
   const [dirty, setDirty] = useState(false);
   const formBaselineRef = useRef<string>('');
+  const addFormRef = useRef<HTMLDivElement>(null);
   // 编辑态下表单变化即视为未保存修改
   useEffect(() => {
     if (editingId === null && !showAddForm) return;
     setDirty(JSON.stringify(formData) !== formBaselineRef.current);
   }, [formData, editingId, showAddForm]);
+
+  // 添加表单始终位于主内容区顶部，打开时滚动到可见位置
+  useEffect(() => {
+    if (!showAddForm) return;
+    addFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [showAddForm]);
 
   // Fetch LLM configs on mount
   useEffect(() => {
@@ -948,17 +955,193 @@ export default function SettingsPage() {
           </div>
         ) : loading ? (
           <StatePanel kind="loading" title={`正在读取${navItems.find((n) => n.key === activeTab)?.label}配置…`} />
-        ) : configs.length === 0 ? (
-          <StatePanel
-            kind="empty"
-            title="还没有配置"
-            description={activeTab === 'llm' ? '添加基础模型后，才能开始对话与生成。' : `添加${navItems.find((n) => n.key === activeTab)?.label}配置后，对应能力才会启用。`}
-            primaryLabel={`添加${navItems.find((n) => n.key === activeTab)?.label}`}
-            primaryIcon={<Plus size={15} />}
-            onPrimary={() => setShowAddForm(true)}
-          />
         ) : (
-          <div className="space-y-4">
+          <>
+            {/* Add Config 表单固定出现在主内容区顶部 - 不为有道云标签页显示 */}
+            {showAddForm && (
+            <motion.div
+              ref={addFormRef}
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              className="bg-rd-sheet rounded-xl border border-rd-blue/30 p-5 scroll-mt-4"
+            >
+              <h3 className="text-sm font-semibold text-rd-ink mb-4">
+                新增{activeTab === 'llm' ? '基础模型' : tabs.find(t => t.key === activeTab)?.label}配置
+              </h3>
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    label="配置名称"
+                    placeholder={activeTab === 'llm' ? '如：我的 OpenAI' : '如：我的搜索引擎'}
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  />
+                  <div>
+                    <label className="block text-sm font-medium text-rd-ink mb-1.5">
+                      服务商
+                    </label>
+                    <select
+                      value={formData.provider}
+                      onChange={(e) => {
+                        const newProvider = e.target.value;
+                        setFormData({
+                          ...formData,
+                          provider: newProvider,
+                          api_url: DEFAULT_API_URLS[newProvider] || '',
+                          api_key: '',
+                          model: '',
+                          extra_config: {},
+                        });
+                      }}
+                      className="w-full h-10 px-3 rounded-lg bg-rd-canvas border border-rd-line text-sm focus:outline-none focus:border-rd-blue"
+                    >
+                      <option value="">选择服务商</option>
+                      {(providerOptions ?? []).map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                    {getProviderDoc() && (
+                      <div className="p-3 bg-rd-blue-soft border border-rd-blue/20 rounded-lg flex items-start gap-2">
+                        <BookOpen size={14} className="text-rd-blue mt-0.5 flex-shrink-0" />
+                        <div className="flex-1">
+                          <p className="text-xs text-rd-ink-2">
+                            {getProviderDoc()!.description}
+                          </p>
+                          <a
+                            href={getProviderDoc()!.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-rd-blue hover:underline mt-1 inline-block"
+                          >
+                            {getProviderDoc()!.label} →
+                          </a>
+                        </div>
+                      </div>
+                    )}
+                    {formData.provider && providerNeedsConfig() ? (
+                      <>
+                    {getConfigFields().map(field => {
+                      const required = isFieldRequired(field);
+                      const label = getFieldLabel(field);
+                      const isPassword = field.includes('key') || field.includes('secret');
+
+                      // 获取当前值
+                      const getValue = () => {
+                        if (field === 'api_key') return formData.api_key;
+                        if (field === 'api_url') return formData.api_url;
+                        if (field === 'model') return formData.model;
+                        if (field === 'dimensions') return formData.dimensions;
+                        if (field === 'daily_quota') return formData.daily_quota;
+                        return formData.extra_config?.[field] ?? '';
+                      };
+
+                      // 设置值
+                      const setValue = (val: string) => {
+                        if (field === 'api_key' || field === 'api_url' || field === 'model') {
+                          setFormData({ ...formData, [field]: val });
+                        } else if (field === 'dimensions' || field === 'daily_quota') {
+                          setFormData({ ...formData, [field]: parseInt(val) || (field === 'dimensions' ? 2048 : 100) });
+                        } else {
+                          setFormData({
+                            ...formData,
+                            extra_config: { ...(formData.extra_config || {}), [field]: val },
+                          });
+                        }
+                      };
+
+                      // ARK 类型服务商的向量维度使用下拉选择
+                      if (field === 'dimensions' && activeTab === 'embedding' && isARKProvider()) {
+                        return (
+                          <div key={field}>
+                            <label className="block text-sm font-medium text-rd-ink mb-1.5">
+                              {required ? `${label} *` : `${label} (可选)`}
+                            </label>
+                            <select
+                              value={getValue() || 2048}
+                              onChange={(e) => setValue(e.target.value)}
+                              className="w-full h-10 px-3 rounded-lg bg-rd-canvas border border-rd-line text-sm focus:outline-none focus:border-rd-blue"
+                            >
+                              <option value={2048}>2048</option>
+                              <option value={1024}>1024</option>
+                            </select>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <Input
+                          key={field}
+                          label={required ? `${label} *` : `${label} (可选)`}
+                          type={isPassword ? 'password' : field === 'dimensions' || field === 'daily_quota' ? 'number' : 'text'}
+                          placeholder={field === 'model' ? '输入模型名称' : `输入${label}`}
+                          value={getValue()}
+                          onChange={(e) => setValue(e.target.value)}
+                        />
+                      );
+                    })}
+                  </>
+                ) : formData.provider ? (
+                  <div className="p-3 bg-rd-canvas rounded-lg">
+                    <p className="text-sm text-rd-muted">
+                      ✨ {getSelectedProviderInfo()?.display_name || formData.provider} 无需任何配置即可使用
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+              {/* 测试结果展示 */}
+              {testResult && (() => {
+                const formatted = formatTestResultMessage(testResult);
+                return (
+                  <div className={cn(
+                    'p-3 rounded-lg flex items-start gap-2 text-sm',
+                    testResult.healthy
+                      ? 'bg-success/5 border border-success/20 text-rd-success'
+                      : 'bg-rd-danger-soft border border-rd-danger/25 text-rd-danger'
+                  )}>
+                    {testResult.healthy ? <Check size={16} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />}
+                    <div>
+                      <p className="font-medium">{formatted.message}</p>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="flex justify-end gap-2 mt-4">
+                <Button variant="ghost" size="sm" onClick={() => { setShowAddForm(false); resetForm(); }}>
+                  取消
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleTest}
+                  disabled={testing || !formData.provider}
+                >
+                  {testing ? <Loader2 size={14} className="animate-spin" /> : <Plug size={14} />}
+                  {testing ? '测试中...' : '测试连接'}
+                </Button>
+                <Button size="sm" onClick={handleAdd} disabled={saving}>
+                  {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                  {saving ? '验证中...' : '添加'}
+                </Button>
+              </div>
+            </motion.div>
+            )}
+
+            {configs.length === 0 ? (
+              !showAddForm && (
+                <StatePanel
+                  kind="empty"
+                  title="还没有配置"
+                  description={activeTab === 'llm' ? '添加基础模型后，才能开始对话与生成。' : `添加${navItems.find((n) => n.key === activeTab)?.label}配置后，对应能力才会启用。`}
+                  primaryLabel={`添加${navItems.find((n) => n.key === activeTab)?.label}`}
+                  primaryIcon={<Plus size={15} />}
+                  onPrimary={() => setShowAddForm(true)}
+                />
+              )
+            ) : (
+              <div className={cn('space-y-4', showAddForm && 'mt-4')}>
             {configs.map((config) => (
               <motion.div
                 key={config.id}
@@ -1198,190 +1381,19 @@ export default function SettingsPage() {
                 )}
               </motion.div>
             ))}
-          </div>
-        )}
-
-        {/* Add Config - 不为有道云标签页显示 */}
-        {activeTab !== 'youdao' && (
-          showAddForm ? (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              className="bg-rd-sheet rounded-xl border border-rd-blue/30 p-5 mt-4"
-            >
-              <h3 className="text-sm font-semibold text-rd-ink mb-4">
-                新增{activeTab === 'llm' ? '基础模型' : tabs.find(t => t.key === activeTab)?.label}配置
-              </h3>
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <Input
-                    label="配置名称"
-                    placeholder={activeTab === 'llm' ? '如：我的 OpenAI' : '如：我的搜索引擎'}
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  />
-                  <div>
-                    <label className="block text-sm font-medium text-rd-ink mb-1.5">
-                      服务商
-                    </label>
-                    <select
-                      value={formData.provider}
-                      onChange={(e) => {
-                        const newProvider = e.target.value;
-                        setFormData({
-                          ...formData,
-                          provider: newProvider,
-                          api_url: DEFAULT_API_URLS[newProvider] || '',
-                          api_key: '',
-                          model: '',
-                          extra_config: {},
-                        });
-                      }}
-                      className="w-full h-10 px-3 rounded-lg bg-rd-canvas border border-rd-line text-sm focus:outline-none focus:border-rd-blue"
-                    >
-                      <option value="">选择服务商</option>
-                      {(providerOptions ?? []).map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                    {getProviderDoc() && (
-                      <div className="p-3 bg-rd-blue-soft border border-rd-blue/20 rounded-lg flex items-start gap-2">
-                        <BookOpen size={14} className="text-rd-blue mt-0.5 flex-shrink-0" />
-                        <div className="flex-1">
-                          <p className="text-xs text-rd-ink-2">
-                            {getProviderDoc()!.description}
-                          </p>
-                          <a
-                            href={getProviderDoc()!.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs text-rd-blue hover:underline mt-1 inline-block"
-                          >
-                            {getProviderDoc()!.label} →
-                          </a>
-                        </div>
-                      </div>
-                    )}
-                    {formData.provider && providerNeedsConfig() ? (
-                      <>
-                    {getConfigFields().map(field => {
-                      const required = isFieldRequired(field);
-                      const label = getFieldLabel(field);
-                      const isPassword = field.includes('key') || field.includes('secret');
-
-                      // 获取当前值
-                      const getValue = () => {
-                        if (field === 'api_key') return formData.api_key;
-                        if (field === 'api_url') return formData.api_url;
-                        if (field === 'model') return formData.model;
-                        if (field === 'dimensions') return formData.dimensions;
-                        if (field === 'daily_quota') return formData.daily_quota;
-                        return formData.extra_config?.[field] ?? '';
-                      };
-
-                      // 设置值
-                      const setValue = (val: string) => {
-                        if (field === 'api_key' || field === 'api_url' || field === 'model') {
-                          setFormData({ ...formData, [field]: val });
-                        } else if (field === 'dimensions' || field === 'daily_quota') {
-                          setFormData({ ...formData, [field]: parseInt(val) || (field === 'dimensions' ? 2048 : 100) });
-                        } else {
-                          setFormData({
-                            ...formData,
-                            extra_config: { ...(formData.extra_config || {}), [field]: val },
-                          });
-                        }
-                      };
-
-                      // ARK 类型服务商的向量维度使用下拉选择
-                      if (field === 'dimensions' && activeTab === 'embedding' && isARKProvider()) {
-                        return (
-                          <div key={field}>
-                            <label className="block text-sm font-medium text-rd-ink mb-1.5">
-                              {required ? `${label} *` : `${label} (可选)`}
-                            </label>
-                            <select
-                              value={getValue() || 2048}
-                              onChange={(e) => setValue(e.target.value)}
-                              className="w-full h-10 px-3 rounded-lg bg-rd-canvas border border-rd-line text-sm focus:outline-none focus:border-rd-blue"
-                            >
-                              <option value={2048}>2048</option>
-                              <option value={1024}>1024</option>
-                            </select>
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <Input
-                          key={field}
-                          label={required ? `${label} *` : `${label} (可选)`}
-                          type={isPassword ? 'password' : field === 'dimensions' || field === 'daily_quota' ? 'number' : 'text'}
-                          placeholder={field === 'model' ? '输入模型名称' : `输入${label}`}
-                          value={getValue()}
-                          onChange={(e) => setValue(e.target.value)}
-                        />
-                      );
-                    })}
-                  </>
-                ) : formData.provider ? (
-                  <div className="p-3 bg-rd-canvas rounded-lg">
-                    <p className="text-sm text-rd-muted">
-                      ✨ {getSelectedProviderInfo()?.display_name || formData.provider} 无需任何配置即可使用
-                    </p>
-                  </div>
-                ) : null}
               </div>
-              {/* 测试结果展示 */}
-              {testResult && (() => {
-                const formatted = formatTestResultMessage(testResult);
-                return (
-                  <div className={cn(
-                    'p-3 rounded-lg flex items-start gap-2 text-sm',
-                    testResult.healthy
-                      ? 'bg-success/5 border border-success/20 text-rd-success'
-                      : 'bg-rd-danger-soft border border-rd-danger/25 text-rd-danger'
-                  )}>
-                    {testResult.healthy ? <Check size={16} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />}
-                    <div>
-                      <p className="font-medium">{formatted.message}</p>
-                    </div>
-                  </div>
-                );
-              })()}
+            )}
 
-              <div className="flex justify-end gap-2 mt-4">
-                <Button variant="ghost" size="sm" onClick={() => { setShowAddForm(false); resetForm(); }}>
-                  取消
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleTest}
-                  disabled={testing || !formData.provider}
-                >
-                  {testing ? <Loader2 size={14} className="animate-spin" /> : <Plug size={14} />}
-                  {testing ? '测试中...' : '测试连接'}
-                </Button>
-                <Button size="sm" onClick={handleAdd} disabled={saving}>
-                  {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                  {saving ? '验证中...' : '添加'}
-                </Button>
-              </div>
-            </motion.div>
-          ) : (
-            // LLM 类型允许多个配置，其他类型只能配置一个
-            (activeTab === 'llm' || configs.length === 0) && (
+            {/* LLM 类型允许多个配置，非空时列表底部保留添加入口；空态入口由上方 StatePanel 提供 */}
+            {!showAddForm && configs.length > 0 && activeTab === 'llm' && (
               <button
                 onClick={() => setShowAddForm(true)}
                 className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-rd-line text-rd-muted hover:text-rd-blue hover:border-rd-blue/40 transition-all cursor-pointer mt-4"
               >
-                <Plus size={16} /> 添加{activeTab === 'llm' ? '基础模型' : tabs.find(t => t.key === activeTab)?.label}配置
+                <Plus size={16} /> 添加基础模型配置
               </button>
-            )
-          )
+            )}
+          </>
         )}
 
         {/* 删除向量配置确认弹窗 */}
