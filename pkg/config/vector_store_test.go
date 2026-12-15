@@ -1,6 +1,10 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func validConfig() *Config {
 	return &Config{
@@ -17,6 +21,32 @@ func validConfig() *Config {
 			MinIO:      MinIOConfig{Endpoint: "minio:9000", AccessKey: "test", SecretKey: "test", Bucket: "test"},
 		},
 		Security: SecurityConfig{EncryptionKey: "12345678901234567890123456789012"},
+	}
+}
+
+func TestDockerExampleInternalQdrantStartsWithoutAPIKey(t *testing.T) {
+	for key, value := range map[string]string{
+		"MYSQL_PASSWORD": "fictional", "REDIS_PASSWORD": "fictional", "JWT_SECRET": "fictional",
+		"EMAIL_PASSWORD": "fictional", "ENCRYPTION_KEY": "12345678901234567890123456789012",
+		"MINIO_ACCESS_KEY": "fictional", "MINIO_SECRET_KEY": "fictional",
+		"VECTOR_STORE_BACKEND": "qdrant", "QDRANT_API_KEY": "", "QDRANT_USE_TLS": "false",
+	} {
+		t.Setenv(key, value)
+	}
+	data, err := os.ReadFile(filepath.Join("..", "..", "configs", "docker_config.yaml.example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(configPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(configPath)
+	if err != nil {
+		t.Fatalf("Compose internal Qdrant config must start without API Key: %v", err)
+	}
+	if cfg.VectorStore.Qdrant.Host != "qdrant" || cfg.VectorStore.Qdrant.APIKey != "" {
+		t.Fatalf("unexpected internal Qdrant config: %+v", cfg.VectorStore.Qdrant)
 	}
 }
 

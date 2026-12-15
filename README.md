@@ -65,14 +65,15 @@ YouDaoNoteLM 是一个 NotebookLM 风格的全栈知识问答应用：将你的�
 - `milvus`（默认）：保留 Dense + BM25 + RRF Hybrid 检索；默认 `docker compose up -d` 仍启动原有 Milvus、etcd 和内部 MinIO。
 - `qdrant`：第一阶段仅 Dense 向量检索，不支持 Milvus 的 BM25 sparse 检索与 RRF 融合；采用 Eino 官方 Qdrant indexer/retriever，每用户一个 Collection。
 - 两后端数据不互通。切换后必须重新导入知识源；本仓库不执行自动迁移。
-- 配置见 `configs/config.yaml.example` 或 `configs/docker_config.yaml.example` 的 `vector_store`；Compose 可用 `VECTOR_STORE_BACKEND=qdrant` 覆盖。`QDRANT_API_KEY` 通过环境变量注入，不写入仓库；远程端点设 `use_tls: true`（或 `QDRANT_USE_TLS=true`），远程携带 API Key 却关闭 TLS 会启动失败。
+- 配置见 `configs/config.yaml.example` 或 `configs/docker_config.yaml.example` 的 `vector_store`；Compose 可用 `VECTOR_STORE_BACKEND=qdrant` 覆盖。仓库 Compose 内部 Qdrant 默认不配置 API Key，依赖容器网络隔离；远程端点设 `use_tls: true`（或 `QDRANT_USE_TLS=true`），远程携带 API Key 却关闭 TLS 会启动失败。
 - Qdrant 写入后读取确认全部点可见才将知识源标为 ready；可见性确认失败会使入库失败重试，不会提前标记成功。
-- 向量库初始化失败时应用仍可启动，但入库/检索返回明确不可用错误；Embedding 配置或维度变化会使该用户的组件缓存自动失效。
+- 向量库初始化失败时应用仍可启动，但入库/检索返回明确不可用错误、reimport 返回未初始化错误；Embedding 配置或维度变化会使该用户的组件缓存自动失效。
+- Collection 按 Embedding identity + dimension 版本化，不同向量空间不会混用；配置变更后新检索/写入只使用当前版本，旧版本保留供显式清理，用户删除会清理全部版本并重置资料的向量化状态，随后可重新导入。Dimensions 留空时从首次实际 Embedding 输出确定维度；完整入库与删除按用户串行协调。
 
 使用 Qdrant 时显式选择服务，避免同时启动 Milvus 全套重型依赖（不会破坏默认 Milvus 部署）：
 
 ```bash
-# .env 中设置 VECTOR_STORE_BACKEND=qdrant，远程部署设置 QDRANT_API_KEY
+# .env 中设置 VECTOR_STORE_BACKEND=qdrant；仓库 Compose 内部端点不设置 QDRANT_API_KEY
 docker compose --profile qdrant up -d mysql redis minio markitdown qdrant app
 ```
 

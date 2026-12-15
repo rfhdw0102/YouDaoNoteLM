@@ -59,6 +59,12 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	if err != nil {
 		return fmt.Errorf("查询源失败: %w", err)
 	}
+	if source == nil {
+		return fmt.Errorf("source %d 不存在", sourceID)
+	}
+	// 完整入库临界区与 Drop/Delete 共用用户锁；上下文通知后续 Store 复用锁。
+	ctx, unlock := s.einoIndexer.LockUserContext(ctx, source.UserID)
+	defer unlock()
 	if source.MarkdownContent == "" {
 		logger.Info("源内容为空，跳过入库", zap.Uint("source_id", sourceID))
 		return nil
@@ -153,18 +159,10 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 		return fmt.Errorf("%s", errMsg)
 	}
 
-	// 10. 确保用户的向量 Collection 存在
-	if err := s.einoIndexer.EnsureCollection(ctx, source.UserID, embeddingSpec.Embedder, embeddingSpec); err != nil {
-		errMsg := "确保向量 Collection 失败: " + err.Error()
-		logger.Error(errMsg, zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID))
-		s.updateFailedStatus(sourceID, errMsg)
-		return fmt.Errorf("%s", errMsg)
-	}
-
-	// 11. 写入 向量库（Indexer 内置 Embedding，自动完成向量化）
-	logger.Info("写入 向量库", zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID), zap.Int("doc_count", len(enhancedDocs)))
+	// 10. 在单用户临界区内完成集合确保、写入与可见性确认
+	logger.Info("写入向量库", zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID), zap.Int("doc_count", len(enhancedDocs)))
 	if err := s.retry(func() error {
-		return s.einoIndexer.Store(ctx, source.UserID, enhancedDocs, embeddingSpec.Embedder, embeddingSpec)
+		return s.einoIndexer.Ingest(ctx, source.UserID, enhancedDocs, embeddingSpec.Embedder, embeddingSpec)
 	}); err != nil {
 		errMsg := "写入 向量库失败: " + err.Error()
 		logger.Error(errMsg, zap.Uint("source_id", sourceID))
@@ -205,6 +203,8 @@ func (s *ingestionService) Ingest(ctx context.Context, sourceIDs []uint) error {
 
 // DeleteSource 删除源的向量数据和父块数据
 func (s *ingestionService) DeleteSource(ctx context.Context, userID uint, sourceID uint) error {
+	ctx, unlock := s.einoIndexer.LockUserContext(ctx, userID)
+	defer unlock()
 	logger.Info("删除源数据",
 		zap.Uint("user_id", userID),
 		zap.Uint("source_id", sourceID),
@@ -235,6 +235,8 @@ func (s *ingestionService) DeleteSource(ctx context.Context, userID uint, source
 // DropUserCollection 删除用户的整个向量 Collection
 // 注意：此操作不可逆，会永久删除该用户的所有向量数据
 func (s *ingestionService) DropUserCollection(ctx context.Context, userID uint) error {
+	ctx, unlock := s.einoIndexer.LockUserContext(ctx, userID)
+	defer unlock()
 	logger.Info("删除用户向量 Collection",
 		zap.Uint("user_id", userID),
 	)

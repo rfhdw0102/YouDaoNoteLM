@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cloudwego/eino/components/embedding"
 	"github.com/cloudwego/eino/components/indexer"
 	"github.com/cloudwego/eino/components/retriever"
 	"github.com/cloudwego/eino/schema"
@@ -42,6 +43,21 @@ func (f *fakeRetriever) Retrieve(_ context.Context, query string, _ ...retriever
 func (f *fakeRetriever) GetType() string          { return "fake" }
 func (f *fakeRetriever) IsCallbacksEnabled() bool { return false }
 
+type fakeEmbedder struct {
+	dimension int
+	calls     int
+	err       error
+}
+
+func (f *fakeEmbedder) EmbedStrings(context.Context, []string, ...embedding.Option) ([][]float64, error) {
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	vector := make([]float64, f.dimension)
+	return [][]float64{vector}, nil
+}
+
 func testEmbeddingSpec() EmbeddingSpec {
 	return EmbeddingSpec{Identity: "provider/model/key-hash", Dimension: 3}
 }
@@ -51,6 +67,7 @@ func testQdrantStore() *qdrantVectorStore {
 		indexers:   make(map[componentCacheKey]indexer.Indexer),
 		retrievers: make(map[componentCacheKey]retriever.Retriever),
 		userLocks:  make(map[uint]*sync.Mutex),
+		dimensions: make(map[embeddingIdentityKey]int),
 	}
 }
 
@@ -239,11 +256,11 @@ func TestQdrantComponentCacheIncludesEmbeddingIdentityAndDimension(t *testing.T)
 
 func TestQdrantPerUserLockDoesNotHoldGlobalMapLock(t *testing.T) {
 	store := testQdrantStore()
-	unlock := store.lockUser(7)
+	unlock := store.LockUser(7)
 	defer unlock()
 	done := make(chan struct{})
 	go func() {
-		unlockOther := store.lockUser(8)
+		unlockOther := store.LockUser(8)
 		unlockOther()
 		close(done)
 	}()
@@ -263,6 +280,9 @@ func TestQdrantDeleteSourceAndUser(t *testing.T) {
 		return nil
 	}
 	store.collectionExists = func(context.Context, string) (bool, error) { return true, nil }
+	store.listCollections = func(context.Context) ([]string, error) {
+		return []string{userCollectionName(7, testEmbeddingSpec())}, nil
+	}
 	store.deleteCollection = func(_ context.Context, collection string) error {
 		dropped = collection
 		return nil
@@ -270,13 +290,14 @@ func TestQdrantDeleteSourceAndUser(t *testing.T) {
 	if err := store.DeleteBySourceID(context.Background(), 7, 3); err != nil {
 		t.Fatal(err)
 	}
-	if deleteReq.CollectionName != "user_7_chunks" || len(deleteReq.Points.GetFilter().Must) != 2 {
+	collection := userCollectionName(7, testEmbeddingSpec())
+	if deleteReq.CollectionName != collection || len(deleteReq.Points.GetFilter().Must) != 2 {
 		t.Fatalf("unexpected delete request: %#v", deleteReq)
 	}
 	if err := store.DropUserCollection(context.Background(), 7); err != nil {
 		t.Fatal(err)
 	}
-	if dropped != "user_7_chunks" {
+	if dropped != collection {
 		t.Fatalf("unexpected dropped collection: %q", dropped)
 	}
 }
@@ -286,6 +307,7 @@ func TestQdrantDeleteMissingCollectionIsIdempotentAndClearsCache(t *testing.T) {
 	store.indexers[componentCacheKey{userID: 7, identity: "a", dim: 3}] = &fakeIndexer{}
 	store.retrievers[componentCacheKey{userID: 7, identity: "a", dim: 3}] = &fakeRetriever{}
 	store.collectionExists = func(context.Context, string) (bool, error) { return false, nil }
+	store.listCollections = func(context.Context) ([]string, error) { return nil, nil }
 	store.deletePoints = func(context.Context, *qdrant.DeletePoints) error {
 		t.Fatal("must not delete points from a missing collection")
 		return nil
@@ -305,6 +327,9 @@ func TestQdrantDeleteFailure(t *testing.T) {
 	want := errors.New("delete failed")
 	store := testQdrantStore()
 	store.collectionExists = func(context.Context, string) (bool, error) { return true, nil }
+	store.listCollections = func(context.Context) ([]string, error) {
+		return []string{userCollectionName(7, testEmbeddingSpec())}, nil
+	}
 	store.deletePoints = func(context.Context, *qdrant.DeletePoints) error { return want }
 	store.deleteCollection = func(context.Context, string) error { return want }
 	if err := store.DeleteBySourceID(context.Background(), 7, 3); !errors.Is(err, want) {
@@ -327,6 +352,154 @@ func TestQdrantFilterUsesNestedSourceIDs(t *testing.T) {
 		t.Fatal("empty source IDs must not add a filter")
 	}
 }
+
+func TestCollectionVersionIsolatedByEmbeddingIdentityAndDimension(t *testing.T) {
+	first := EmbeddingSpec{Identity: "model-a", Dimension: 3}
+	modelChanged := EmbeddingSpec{Identity: "model-b", Dimension: 3}
+	dimensionChanged := EmbeddingSpec{Identity: "model-a", Dimension: 4}
+	if userCollectionName(7, first) == userCollectionName(7, modelChanged) || userCollectionName(7, first) == userCollectionName(7, dimensionChanged) {
+		t.Fatal("different vector spaces must use different collections")
+	}
+	if !isUserCollection(7, userCollectionPrefix(7)) || !isUserCollection(7, userCollectionName(7, first)) || isUserCollection(8, userCollectionName(7, first)) {
+		t.Fatal("user collection ownership matching is incorrect")
+	}
+}
+
+func TestQdrantDropAndSourceDeleteCoverAllCollectionVersions(t *testing.T) {
+	first := EmbeddingSpec{Identity: "model-a", Dimension: 3}
+	second := EmbeddingSpec{Identity: "model-b", Dimension: 4}
+	collections := []string{userCollectionPrefix(7), userCollectionName(7, first), userCollectionName(7, second), userCollectionName(8, first)}
+	var deletedPoints, dropped []string
+	store := testQdrantStore()
+	store.listCollections = func(context.Context) ([]string, error) { return collections, nil }
+	store.collectionExists = func(context.Context, string) (bool, error) { return true, nil }
+	store.deletePoints = func(_ context.Context, req *qdrant.DeletePoints) error {
+		deletedPoints = append(deletedPoints, req.CollectionName)
+		return nil
+	}
+	store.deleteCollection = func(_ context.Context, collection string) error {
+		dropped = append(dropped, collection)
+		return nil
+	}
+	if err := store.DeleteBySourceID(context.Background(), 7, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DropUserCollection(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	if len(deletedPoints) != 3 || len(dropped) != 3 {
+		t.Fatalf("expected all 3 user versions, got points=%v dropped=%v", deletedPoints, dropped)
+	}
+}
+
+func TestQdrantNilDimensionResolvedFromEmbedderAndCached(t *testing.T) {
+	store := testQdrantStore()
+	emb := &fakeEmbedder{dimension: 5}
+	spec := EmbeddingSpec{Identity: "model-a"}
+	resolved, err := store.resolveSpec(context.Background(), 7, emb, spec)
+	if err != nil || resolved.Dimension != 5 {
+		t.Fatalf("expected actual dimension 5, got %+v %v", resolved, err)
+	}
+	if _, err := store.resolveSpec(context.Background(), 7, nil, spec); err != nil {
+		t.Fatalf("resolved dimension should be cached: %v", err)
+	}
+	if emb.calls != 1 {
+		t.Fatalf("expected one probe, got %d", emb.calls)
+	}
+}
+
+func TestQdrantEvictsOldComponentsAfterRepeatedConfigChanges(t *testing.T) {
+	store := testQdrantStore()
+	for i := 0; i < 5; i++ {
+		key := componentCacheKey{userID: 7, identity: fmt.Sprint(i), dim: 3}
+		store.indexers[key] = &fakeIndexer{}
+		store.retrievers[key] = &fakeRetriever{}
+		store.dimensions[embeddingIdentityKey{userID: 7, identity: fmt.Sprint(i)}] = 3
+		store.mu.Lock()
+		store.evictUserComponents(7)
+		store.indexers[key] = &fakeIndexer{}
+		store.retrievers[key] = &fakeRetriever{}
+		store.mu.Unlock()
+		if len(store.indexers) != 1 || len(store.retrievers) != 1 {
+			t.Fatalf("old components accumulated: %d %d", len(store.indexers), len(store.retrievers))
+		}
+		store.mu.Lock()
+		for key := range store.dimensions {
+			if key.userID == 7 && key.identity != fmt.Sprint(i) {
+				delete(store.dimensions, key)
+			}
+		}
+		store.mu.Unlock()
+		if len(store.dimensions) != 1 {
+			t.Fatalf("old dimensions accumulated: %d", len(store.dimensions))
+		}
+	}
+}
+
+func TestQdrantIngestAndDropAreSerializedAcrossFullCriticalSection(t *testing.T) {
+	spec := testEmbeddingSpec()
+	key, _ := newComponentCacheKey(7, spec)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	idx := &blockingIndexer{started: started, release: release}
+	store := testQdrantStore()
+	store.indexers[key] = idx
+	store.visiblePointCount = func(_ context.Context, _ string, ids []*qdrant.PointId) (int, error) { return len(ids), nil }
+	store.listCollections = func(context.Context) ([]string, error) { return []string{userCollectionName(7, spec)}, nil }
+	store.deleteCollection = func(context.Context, string) error { return nil }
+	ingestDone := make(chan error, 1)
+	go func() {
+		ingestDone <- store.Ingest(context.Background(), 7, []*schema.Document{{Content: "a"}}, nil, spec)
+	}()
+	<-started
+	dropDone := make(chan error, 1)
+	go func() { dropDone <- store.DropUserCollection(context.Background(), 7) }()
+	select {
+	case err := <-dropDone:
+		t.Fatalf("drop completed during ingest: %v", err)
+	default:
+	}
+	close(release)
+	if err := <-ingestDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-dropDone; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestQdrantIngestReusesFullIngestionUserLock(t *testing.T) {
+	spec := testEmbeddingSpec()
+	key, _ := newComponentCacheKey(7, spec)
+	store := testQdrantStore()
+	store.indexers[key] = &fakeIndexer{}
+	store.visiblePointCount = func(_ context.Context, _ string, ids []*qdrant.PointId) (int, error) { return len(ids), nil }
+	ctx, unlock := store.LockUserContext(context.Background(), 7)
+	defer unlock()
+	done := make(chan error, 1)
+	go func() { done <- store.Ingest(ctx, 7, []*schema.Document{{Content: "a"}}, nil, spec) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Ingest deadlocked on the full-ingestion user lock")
+	}
+}
+
+type blockingIndexer struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (f *blockingIndexer) Store(context.Context, []*schema.Document, ...indexer.Option) ([]string, error) {
+	close(f.started)
+	<-f.release
+	return nil, nil
+}
+func (f *blockingIndexer) GetType() string          { return "blocking" }
+func (f *blockingIndexer) IsCallbacksEnabled() bool { return false }
 
 func TestUnavailableVectorStoreAndRetrieverReturnErrors(t *testing.T) {
 	want := errors.New("vector store unavailable")

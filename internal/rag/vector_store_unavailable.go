@@ -33,7 +33,15 @@ func NewUnavailableRetriever(err error) RAGRetriever {
 	return &unavailableRetriever{err: err}
 }
 
+func (s *unavailableVectorStore) LockUser(uint) func() { return func() {} }
+func (s *unavailableVectorStore) LockUserContext(ctx context.Context, _ uint) (context.Context, func()) {
+	return ctx, func() {}
+}
+
 func (s *unavailableVectorStore) EnsureCollection(context.Context, uint, embedding.Embedder, EmbeddingSpec) error {
+	return s.err
+}
+func (s *unavailableVectorStore) Ingest(context.Context, uint, []*schema.Document, embedding.Embedder, EmbeddingSpec) error {
 	return s.err
 }
 func (s *unavailableVectorStore) Store(context.Context, uint, []*schema.Document, embedding.Embedder, EmbeddingSpec) error {

@@ -166,8 +166,7 @@ services:
     container_name: youdaonotelm-qdrant
     profiles:
       - qdrant
-    environment:
-      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+    # 内部端点不配置 API Key，依赖容器网络隔离；远程 API Key 必须使用 TLS。
     volumes:
       - qdrant-data:/qdrant/storage
     networks:

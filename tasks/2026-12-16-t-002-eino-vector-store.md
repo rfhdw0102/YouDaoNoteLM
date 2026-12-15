@@ -56,6 +56,17 @@
 | 7 缺失 Collection 清理不清缓存 | Low | 幂等返回前清理该用户缓存；Drop 使用每用户锁避免并发重建 | `TestQdrantDeleteMissingCollectionIsIdempotentAndClearsCache` |
 | 8 全局 mutex 覆盖网络调用 | Low | 全局锁仅访问 map，网络创建使用每用户锁 | `TestQdrantPerUserLockDoesNotHoldGlobalMapLock` |
 
+## 复审修复（N1-N6，2026-12-16）
+
+| 发现 | 级别 | 修复 | 回归测试 |
+| --- | --- | --- | --- |
+| N1 Compose 内部 API Key 被 TLS 拒绝 | High | Compose 不注入 API Key，依赖容器网络隔离；远程 API Key 仍强制 TLS，不增加 hostname 白名单 | `TestDockerExampleInternalQdrantStartsWithoutAPIKey` 使用真实 docker 示例与空 API Key 启动配置 |
+| N2 Drop/Delete 与完整入库竞态 | High | `LockUserContext` 覆盖 IngestSingle 后续完整临界区，Store 通过上下文复用锁；Drop/Delete 与入库互斥 | `TestQdrantIngestAndDropAreSerializedAcrossFullCriticalSection`、`TestQdrantIngestReusesFullIngestionUserLock` |
+| N3 Embedding 变更混用向量空间 | High | Collection 按 identity+dimension 版本化；source 删除与用户删除覆盖全部版本；用户删除重置向量化状态供 reindex | `TestCollectionVersionIsolatedByEmbeddingIdentityAndDimension`、`TestQdrantDropAndSourceDeleteCoverAllCollectionVersions` |
+| N4 可选 Dimensions 被拒绝 | Medium | 缺省维度通过 Embedder 实际输出探测并按用户配置缓存 | `TestQdrantNilDimensionResolvedFromEmbedderAndCached` |
+| N5 不可用时 reimport 假成功 | Medium | 初始化失败保留 nil ingestion service，reimport 返回未初始化错误 | `TestReimportReturnsErrorWhenIngestionUnavailable` |
+| N6 组件缓存无限增长 | Medium | 新配置组件插入时淘汰该用户旧 indexer/retriever，维度缓存同样仅保留当前 identity | `TestQdrantEvictsOldComponentsAfterRepeatedConfigChanges` |
+
 ## 缺口
 
 | 类型 | 项目 | 原因 | 影响 | 开发可以做什么 | 阻塞后续 |
@@ -82,6 +93,10 @@
 ## 审查修复验证结果
 
 仅对本次变更的 Go 文件运行 `gofmt -w`；`go vet ./...` 通过且无诊断；`go test -count=1 ./...` 全部通过（无缓存）；`go build -o server ./cmd/server` 通过；默认 Compose 为 8 个服务、Qdrant profile 为 9 个服务；`git diff --check` 通过。构建产物 `server` 已在提交前删除。
+
+## N1-N6 验证结果
+
+仅对变更 Go 文件运行 `gofmt -w`；`go vet ./...` 通过且无诊断；`go test -count=1 ./...` 全部通过；`go build -o server ./cmd/server` 通过；Compose 默认/profile 服务列表静态检查通过（8/9 个服务）；`git diff --check` 通过。构建产物已删除。
 
 ## 提交与推送
 

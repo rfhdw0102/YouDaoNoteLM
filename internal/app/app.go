@@ -399,10 +399,9 @@ func (a *App) initIngestionService(sourceRepo repository.SourceRepository, confi
 	if err != nil {
 		logger.Warn("init vector store failed, RAG features disabled", zap.Error(err))
 		a.vectorStore = rag.NewUnavailableVectorStore(err)
+		return nil
 	}
-	if err == nil {
-		a.vectorStore = store
-	}
+	a.vectorStore = store
 
 	embedderProvider := func(ctx context.Context, userID uint) (rag.EmbeddingSpec, error) {
 		cfg, err := configSvc.GetUserConfig(userID, "embedding")

@@ -22,6 +22,8 @@ type qdrantVectorStore struct {
 	indexers          map[componentCacheKey]indexer.Indexer
 	retrievers        map[componentCacheKey]retriever.Retriever
 	userLocks         map[uint]*sync.Mutex
+	dimensions        map[embeddingIdentityKey]int
+	listCollections   func(context.Context) ([]string, error)
 	deletePoints      func(context.Context, *qdrant.DeletePoints) error
 	deleteCollection  func(context.Context, string) error
 	collectionExists  func(context.Context, string) (bool, error)
@@ -41,6 +43,7 @@ func newQdrantVectorStore(cfg VectorStoreConfig) (*qdrantVectorStore, error) {
 	}
 	client, err := qdrant.NewClient(&qdrant.Config{
 		Host: cfg.QdrantHost, Port: cfg.QdrantPort, APIKey: cfg.QdrantAPIKey, UseTLS: cfg.QdrantUseTLS,
+		SkipCompatibilityCheck: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("创建 Qdrant 客户端失败: %w", err)
@@ -48,10 +51,11 @@ func newQdrantVectorStore(cfg VectorStoreConfig) (*qdrantVectorStore, error) {
 	return &qdrantVectorStore{
 		client: client, indexers: make(map[componentCacheKey]indexer.Indexer),
 		retrievers: make(map[componentCacheKey]retriever.Retriever), userLocks: make(map[uint]*sync.Mutex),
+		dimensions: make(map[embeddingIdentityKey]int),
 	}, nil
 }
 
-func (s *qdrantVectorStore) lockUser(userID uint) func() {
+func (s *qdrantVectorStore) LockUser(userID uint) func() {
 	s.mu.Lock()
 	lock := s.userLocks[userID]
 	if lock == nil {
@@ -63,13 +67,60 @@ func (s *qdrantVectorStore) lockUser(userID uint) func() {
 	return lock.Unlock
 }
 
-func (s *qdrantVectorStore) getIndexer(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec) (indexer.Indexer, error) {
+func (s *qdrantVectorStore) LockUserContext(ctx context.Context, userID uint) (context.Context, func()) {
+	unlock := s.LockUser(userID)
+	return context.WithValue(ctx, userLockContextKey{}, userID), unlock
+}
+
+func (s *qdrantVectorStore) resolveSpec(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec) (EmbeddingSpec, error) {
+	if spec.Dimension > 0 {
+		return spec, nil
+	}
+	identityKey := embeddingIdentityKey{userID: userID, identity: spec.Identity}
+	s.mu.Lock()
+	dimension := s.dimensions[identityKey]
+	s.mu.Unlock()
+	if dimension == 0 {
+		var err error
+		dimension, err = resolveEmbeddingDimension(ctx, emb, spec)
+		if err != nil {
+			return EmbeddingSpec{}, err
+		}
+		s.mu.Lock()
+		for key := range s.dimensions {
+			if key.userID == userID && key.identity != spec.Identity {
+				delete(s.dimensions, key)
+			}
+		}
+		s.dimensions[identityKey] = dimension
+		s.mu.Unlock()
+	}
+	spec.Dimension = dimension
+	return spec, nil
+}
+
+func (s *qdrantVectorStore) evictUserComponents(userID uint) {
+	for key := range s.indexers {
+		if key.userID == userID {
+			delete(s.indexers, key)
+		}
+	}
+	for key := range s.retrievers {
+		if key.userID == userID {
+			delete(s.retrievers, key)
+		}
+	}
+}
+
+func (s *qdrantVectorStore) getIndexerLocked(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec) (indexer.Indexer, error) {
+	spec, err := s.resolveSpec(ctx, userID, emb, spec)
+	if err != nil {
+		return nil, err
+	}
 	key, err := newComponentCacheKey(userID, spec)
 	if err != nil {
 		return nil, err
 	}
-	unlock := s.lockUser(userID)
-	defer unlock()
 	s.mu.Lock()
 	idx, ok := s.indexers[key]
 	s.mu.Unlock()
@@ -77,16 +128,23 @@ func (s *qdrantVectorStore) getIndexer(ctx context.Context, userID uint, emb emb
 		return idx, nil
 	}
 	idx, err = indexerQdrant.NewIndexer(ctx, &indexerQdrant.Config{
-		Client: s.client, Collection: userCollectionName(userID), VectorDim: spec.Dimension,
+		Client: s.client, Collection: userCollectionName(userID, spec), VectorDim: spec.Dimension,
 		Distance: qdrant.Distance_Cosine, BatchSize: vectorStoreBatchSize, Embedding: emb,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("创建 Qdrant Indexer 失败: %w", err)
 	}
 	s.mu.Lock()
+	s.evictUserComponents(userID)
 	s.indexers[key] = idx
 	s.mu.Unlock()
 	return idx, nil
+}
+
+func (s *qdrantVectorStore) getIndexer(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec) (indexer.Indexer, error) {
+	unlock := s.LockUser(userID)
+	defer unlock()
+	return s.getIndexerLocked(ctx, userID, emb, spec)
 }
 
 func (s *qdrantVectorStore) EnsureCollection(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec) error {
@@ -94,14 +152,20 @@ func (s *qdrantVectorStore) EnsureCollection(ctx context.Context, userID uint, e
 	return err
 }
 
+func (s *qdrantVectorStore) Ingest(ctx context.Context, userID uint, docs []*schema.Document, emb embedding.Embedder, spec EmbeddingSpec) error {
+	return s.Store(ctx, userID, docs, emb, spec)
+}
+
 func (s *qdrantVectorStore) Store(ctx context.Context, userID uint, docs []*schema.Document, emb embedding.Embedder, spec EmbeddingSpec) error {
+	unlock := acquireUserLock(ctx, userID, s.LockUser)
+	defer unlock()
 	if len(docs) == 0 {
 		return fmt.Errorf("没有可写入的文档")
 	}
 	if err := prepareDocuments(userID, docs, true); err != nil {
 		return err
 	}
-	idx, err := s.getIndexer(ctx, userID, emb, spec)
+	idx, err := s.getIndexerLocked(ctx, userID, emb, spec)
 	if err != nil {
 		return err
 	}
@@ -123,7 +187,7 @@ func (s *qdrantVectorStore) Store(ctx context.Context, userID uint, docs []*sche
 			return len(points), err
 		}
 	}
-	count, err := countFn(ctx, userCollectionName(userID), ids)
+	count, err := countFn(ctx, userCollectionName(userID, spec), ids)
 	if err != nil {
 		return fmt.Errorf("确认 Qdrant 写入可见性失败: %w", err)
 	}
@@ -133,13 +197,15 @@ func (s *qdrantVectorStore) Store(ctx context.Context, userID uint, docs []*sche
 	return nil
 }
 
-func (s *qdrantVectorStore) getRetriever(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec, topK int) (retriever.Retriever, error) {
+func (s *qdrantVectorStore) getRetrieverLocked(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec, topK int) (retriever.Retriever, error) {
+	spec, err := s.resolveSpec(ctx, userID, emb, spec)
+	if err != nil {
+		return nil, err
+	}
 	key, err := newComponentCacheKey(userID, spec)
 	if err != nil {
 		return nil, err
 	}
-	unlock := s.lockUser(userID)
-	defer unlock()
 	s.mu.Lock()
 	r, ok := s.retrievers[key]
 	s.mu.Unlock()
@@ -147,19 +213,28 @@ func (s *qdrantVectorStore) getRetriever(ctx context.Context, userID uint, emb e
 		return r, nil
 	}
 	r, err = retrieverQdrant.NewRetriever(ctx, &retrieverQdrant.Config{
-		Client: s.client, Collection: userCollectionName(userID), Embedding: emb, TopK: topK,
+		Client: s.client, Collection: userCollectionName(userID, spec), Embedding: emb, TopK: topK,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("创建 Qdrant Retriever 失败: %w", err)
 	}
 	s.mu.Lock()
+	s.evictUserComponents(userID)
 	s.retrievers[key] = r
 	s.mu.Unlock()
 	return r, nil
 }
 
+func (s *qdrantVectorStore) getRetriever(ctx context.Context, userID uint, emb embedding.Embedder, spec EmbeddingSpec, topK int) (retriever.Retriever, error) {
+	unlock := s.LockUser(userID)
+	defer unlock()
+	return s.getRetrieverLocked(ctx, userID, emb, spec, topK)
+}
+
 func (s *qdrantVectorStore) Retrieve(ctx context.Context, userID uint, query string, emb embedding.Embedder, spec EmbeddingSpec, topK int, sourceIDs []uint) ([]*schema.Document, error) {
-	r, err := s.getRetriever(ctx, userID, emb, spec, topK)
+	unlock := acquireUserLock(ctx, userID, s.LockUser)
+	defer unlock()
+	r, err := s.getRetrieverLocked(ctx, userID, emb, spec, topK)
 	if err != nil {
 		return nil, err
 	}
@@ -185,29 +260,54 @@ func (s *qdrantVectorStore) exists(ctx context.Context, collection string) (bool
 	return existsFn(ctx, collection)
 }
 
-// DeleteBySourceID 按用户 Collection 与 source_id 删除；Collection 不存在视为幂等成功。
-func (s *qdrantVectorStore) DeleteBySourceID(ctx context.Context, userID uint, sourceID uint) error {
-	collection := userCollectionName(userID)
-	exists, err := s.exists(ctx, collection)
+func (s *qdrantVectorStore) listUserCollections(ctx context.Context, userID uint) ([]string, error) {
+	listFn := s.listCollections
+	if listFn == nil {
+		listFn = s.client.ListCollections
+	}
+	collections, err := listFn(ctx)
 	if err != nil {
-		return fmt.Errorf("检查 Qdrant Collection 失败: %w", err)
+		return nil, fmt.Errorf("列出 Qdrant Collection 失败: %w", err)
 	}
-	if !exists {
-		return nil
-	}
-	filter := qdrantSourceFilter(userID, sourceID)
-	deleteFn := s.deletePoints
-	if deleteFn == nil {
-		deleteFn = func(ctx context.Context, req *qdrant.DeletePoints) error {
-			_, err := s.client.Delete(ctx, req)
-			return err
+	var matched []string
+	for _, collection := range collections {
+		if isUserCollection(userID, collection) {
+			matched = append(matched, collection)
 		}
 	}
-	if err := deleteFn(ctx, &qdrant.DeletePoints{
-		CollectionName: collection,
-		Points:         qdrant.NewPointsSelectorFilter(filter), Wait: qdrant.PtrOf(true),
-	}); err != nil {
-		return fmt.Errorf("删除 Qdrant 文档失败: %w", err)
+	return matched, nil
+}
+
+// DeleteBySourceID 删除该用户所有 Embedding 版本 Collection 中的指定 source。
+func (s *qdrantVectorStore) DeleteBySourceID(ctx context.Context, userID uint, sourceID uint) error {
+	unlock := acquireUserLock(ctx, userID, s.LockUser)
+	defer unlock()
+	collections, err := s.listUserCollections(ctx, userID)
+	if err != nil {
+		return err
+	}
+	filter := qdrantSourceFilter(userID, sourceID)
+	for _, collection := range collections {
+		exists, err := s.exists(ctx, collection)
+		if err != nil {
+			return fmt.Errorf("检查 Qdrant Collection 失败: %w", err)
+		}
+		if !exists {
+			continue
+		}
+		deleteFn := s.deletePoints
+		if deleteFn == nil {
+			deleteFn = func(ctx context.Context, req *qdrant.DeletePoints) error {
+				_, err := s.client.Delete(ctx, req)
+				return err
+			}
+		}
+		if err := deleteFn(ctx, &qdrant.DeletePoints{
+			CollectionName: collection,
+			Points:         qdrant.NewPointsSelectorFilter(filter), Wait: qdrant.PtrOf(true),
+		}); err != nil {
+			return fmt.Errorf("删除 Qdrant 文档失败: %w", err)
+		}
 	}
 	return nil
 }
@@ -225,19 +325,19 @@ func (s *qdrantVectorStore) clearUserCache(userID uint) {
 			delete(s.retrievers, key)
 		}
 	}
+	for key := range s.dimensions {
+		if key.userID == userID {
+			delete(s.dimensions, key)
+		}
+	}
 }
 
 func (s *qdrantVectorStore) DropUserCollection(ctx context.Context, userID uint) error {
-	unlock := s.lockUser(userID)
+	unlock := acquireUserLock(ctx, userID, s.LockUser)
 	defer unlock()
-	collection := userCollectionName(userID)
-	exists, err := s.exists(ctx, collection)
+	collections, err := s.listUserCollections(ctx, userID)
 	if err != nil {
-		return fmt.Errorf("检查 Qdrant Collection 失败: %w", err)
-	}
-	if !exists {
-		s.clearUserCache(userID)
-		return nil
+		return err
 	}
 	dropFn := s.deleteCollection
 	if dropFn == nil {
@@ -245,8 +345,10 @@ func (s *qdrantVectorStore) DropUserCollection(ctx context.Context, userID uint)
 			return s.client.DeleteCollection(ctx, collection)
 		}
 	}
-	if err := dropFn(ctx, collection); err != nil {
-		return fmt.Errorf("删除 Qdrant Collection 失败: %w", err)
+	for _, collection := range collections {
+		if err := dropFn(ctx, collection); err != nil {
+			return fmt.Errorf("删除 Qdrant Collection 失败: %w", err)
+		}
 	}
 	s.clearUserCache(userID)
 	return nil

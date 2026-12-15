@@ -2,8 +2,10 @@ package rag
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/cloudwego/eino/components/embedding"
 	"github.com/cloudwego/eino/schema"
@@ -26,11 +28,26 @@ type VectorStoreConfig struct {
 	QdrantUseTLS  bool
 }
 
+type userLockContextKey struct{}
+
+// acquireUserLock 在完整入库上下文内复用已持有的用户锁，避免重复加锁。
+func acquireUserLock(ctx context.Context, userID uint, lock func(uint) func()) func() {
+	if owner, ok := ctx.Value(userLockContextKey{}).(uint); ok && owner == userID {
+		return func() {}
+	}
+	return lock(userID)
+}
+
 // EmbeddingSpec 标识当前 Embedding 配置与维度，用于组件缓存失效。
 type EmbeddingSpec struct {
 	Embedder  embedding.Embedder
 	Identity  string
 	Dimension int
+}
+
+type embeddingIdentityKey struct {
+	userID   uint
+	identity string
 }
 
 type componentCacheKey struct {
@@ -43,8 +60,8 @@ func newComponentCacheKey(userID uint, spec EmbeddingSpec) (componentCacheKey, e
 	if spec.Identity == "" {
 		return componentCacheKey{}, fmt.Errorf("Embedding 配置身份不能为空")
 	}
-	if spec.Dimension <= 0 {
-		return componentCacheKey{}, fmt.Errorf("Embedding 维度必须为正数")
+	if spec.Dimension < 0 {
+		return componentCacheKey{}, fmt.Errorf("Embedding 维度不能为负数")
 	}
 	return componentCacheKey{userID: userID, identity: spec.Identity, dim: spec.Dimension}, nil
 }
@@ -52,10 +69,16 @@ func newComponentCacheKey(userID uint, spec EmbeddingSpec) (componentCacheKey, e
 // VectorStore 是业务层可见的薄适配接口；后端算法由 Eino 官方组件实现。
 type VectorStore interface {
 	EnsureCollection(ctx context.Context, userID uint, embedder embedding.Embedder, spec EmbeddingSpec) error
+	// Ingest 在单用户临界区内完成集合确保、向量写入与可见性确认。
+	Ingest(ctx context.Context, userID uint, docs []*schema.Document, embedder embedding.Embedder, spec EmbeddingSpec) error
 	Store(ctx context.Context, userID uint, docs []*schema.Document, embedder embedding.Embedder, spec EmbeddingSpec) error
 	Retrieve(ctx context.Context, userID uint, query string, embedder embedding.Embedder, spec EmbeddingSpec, topK int, sourceIDs []uint) ([]*schema.Document, error)
 	DeleteBySourceID(ctx context.Context, userID uint, sourceID uint) error
 	DropUserCollection(ctx context.Context, userID uint) error
+	// LockUser 协调完整入库临界区与删除操作。
+	LockUser(userID uint) func()
+	// LockUserContext 覆盖完整 IngestSingle；后续同上下文 Store 不会重复加锁。
+	LockUserContext(ctx context.Context, userID uint) (context.Context, func())
 }
 
 // NewVectorStore 创建后端适配器。空值保持原有 Milvus 部署约定。
@@ -70,9 +93,38 @@ func NewVectorStore(ctx context.Context, cfg VectorStoreConfig) (VectorStore, er
 	}
 }
 
-// userCollectionName 每个用户使用独立 Collection，隔离检索与删除边界。
-func userCollectionName(userID uint) string {
+// resolveEmbeddingDimension 在可选 Dimensions 缺省时从实际 Embedding 输出确定维度。
+func resolveEmbeddingDimension(ctx context.Context, emb embedding.Embedder, spec EmbeddingSpec) (int, error) {
+	if spec.Dimension > 0 {
+		return spec.Dimension, nil
+	}
+	if emb == nil {
+		return 0, fmt.Errorf("Embedding 维度未配置且 Embedder 不可用")
+	}
+	vectors, err := emb.EmbedStrings(ctx, []string{"dimension probe"})
+	if err != nil {
+		return 0, fmt.Errorf("探测 Embedding 维度失败: %w", err)
+	}
+	if len(vectors) != 1 || len(vectors[0]) == 0 {
+		return 0, fmt.Errorf("Embedding 返回了无效维度")
+	}
+	return len(vectors[0]), nil
+}
+
+// userCollectionPrefix 同时匹配旧版无版本 Collection 和新版版本 Collection。
+func userCollectionPrefix(userID uint) string {
 	return fmt.Sprintf("user_%d_chunks", userID)
+}
+
+// userCollectionName 以 Embedding identity + dimension 隔离不同向量空间。
+func userCollectionName(userID uint, spec EmbeddingSpec) string {
+	identity := sha256.Sum256([]byte(spec.Identity))
+	return fmt.Sprintf("%s_%x_%d", userCollectionPrefix(userID), identity[:6], spec.Dimension)
+}
+
+func isUserCollection(userID uint, collection string) bool {
+	prefix := userCollectionPrefix(userID)
+	return collection == prefix || strings.HasPrefix(collection, prefix+"_")
 }
 
 // prepareDocuments 生成确定 ID，并把 Metadata 规范化为 Qdrant 支持的类型。

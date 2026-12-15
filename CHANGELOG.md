@@ -8,6 +8,7 @@
 - 新增可选 Qdrant 后端，直接使用 Eino 官方 indexer/retriever；第一阶段仅 Dense cosine，每用户 Collection，支持按 source 删除与用户数据删除。
 - 新增 `vector_store` 配置、Qdrant Compose profile 与环境变量示例；切换后端不迁移数据，需要重新导入。
 - 修复 Qdrant 整数 Metadata 过滤、TLS 强制、写入可见性、幂等删除、Embedding 配置缓存失效与跨用户锁；向量库初始化失败降级为 RAG 不可用而不终止应用。
+- Compose 内部 Qdrant 默认无 API Key；Collection 按 Embedding 配置与维度版本化，完整入库与删除协调，可选维度改为实际探测，reimport 明确报告不可用，并淘汰旧组件缓存。
 
 ## 2026-12-14
 
