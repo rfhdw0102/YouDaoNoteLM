@@ -3,9 +3,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   BookOpen, Settings, User, LogOut, Sun, Moon, Shield, Search, Bell,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useThemeStore } from '../stores/useThemeStore';
+import { useNotebookStore } from '../stores/useNotebookStore';
 import { cn } from '../utils/cn';
 import AvatarImg from '../components/ui/AvatarImg';
 
@@ -21,12 +22,19 @@ export default function NotebookLayout() {
   const location = useLocation();
   const { user, logout } = useAuthStore();
   const { theme, toggleTheme } = useThemeStore();
+  const notebooks = useNotebookStore((s) => s.notebooks);
 
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showCommand, setShowCommand] = useState(false);
   const [query, setQuery] = useState('');
 
   // 关闭菜单 / 命令面板：命令面板额外监听 Esc 与 ⌘K / Ctrl+K
+  // 笔记本列表供命令面板搜索（失败静默，面板仍可用页面跳转）
+  useEffect(() => {
+    if (!notebooks.length) useNotebookStore.getState().fetchNotebooks().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -41,14 +49,28 @@ export default function NotebookLayout() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const commands = [
-    { label: '首页 / 我的笔记本', hint: 'Home', to: '/', icon: BookOpen },
-    { label: '设置', hint: '基础模型与各类服务配置', to: '/settings', icon: Settings },
-    { label: '个人中心', hint: '账户与安全', to: '/profile', icon: User },
-    ...(user?.role === 'admin'
-      ? [{ label: '后台管理', hint: '用户 / 配置 / 反馈', to: '/admin', icon: Shield }]
-      : []),
-  ].filter((c) => c.label.toLowerCase().includes(query.trim().toLowerCase()) || !query.trim());
+  const commands = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const pages = [
+      { label: '首页 / 我的笔记本', hint: 'Home', to: '/', icon: BookOpen },
+      { label: '设置', hint: '基础模型与各类服务配置', to: '/settings', icon: Settings },
+      { label: '个人中心', hint: '账户与安全', to: '/profile', icon: User },
+      ...(user?.role === 'admin'
+        ? [{ label: '后台管理', hint: '用户 / 配置 / 反馈', to: '/admin', icon: Shield }]
+        : []),
+    ];
+    // 笔记本搜索：数据来自现有 useNotebookStore，不调新接口
+    const notebookResults = q
+      ? notebooks
+          .filter((n) => n.name.toLowerCase().includes(q))
+          .slice(0, 6)
+          .map((n) => ({ label: n.name, hint: '打开笔记本', to: `/notebook/${n.id}`, icon: BookOpen }))
+      : [];
+    const matchedPages = q
+      ? pages.filter((c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q))
+      : pages;
+    return [...notebookResults, ...matchedPages];
+  }, [query, user?.role, notebooks]);
 
   const runCommand = (to: string) => {
     navigate(to);
@@ -225,7 +247,7 @@ export default function NotebookLayout() {
                   autoFocus
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="输入页面名称跳转…"
+                  placeholder="搜索笔记本或页面…"
                   className="flex-1 h-12 bg-transparent outline-none text-sm text-rd-ink placeholder:text-rd-muted"
                 />
                 <kbd className="font-mono text-[10px] border border-rd-line-strong rounded px-1.5 py-px text-rd-muted">Esc</kbd>
