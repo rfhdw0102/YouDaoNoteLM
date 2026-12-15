@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Mail, Lock, Shield } from 'lucide-react';
+import { Mail, Lock, Shield, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { getErrorMessage } from '../utils/error';
 import Button from '../components/ui/Button';
@@ -71,32 +71,32 @@ export default function ForgotPasswordPage() {
     return (
       <div className="text-center py-4">
         <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }}
-          className="w-16 h-16 mx-auto mb-4 rounded-full bg-success/10 flex items-center justify-center">
-          <svg className="w-8 h-8 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          className="w-16 h-16 mx-auto mb-4 rounded-[18px] bg-rd-success-soft flex items-center justify-center">
+          <CheckCircle2 size={30} className="text-rd-success" />
         </motion.div>
-        <h3 className="text-lg font-semibold text-text-primary mb-2">密码重置成功</h3>
-        <p className="text-sm text-text-secondary mb-6">您的密码已重置，请使用新密码登录</p>
-        <Button onClick={() => navigate('/login')} className="w-full">前往登录</Button>
+        <h3 className="font-display text-lg font-semibold text-rd-ink mb-2">密码重置成功</h3>
+        <p className="text-sm text-rd-muted mb-6">您的密码已重置，请使用新密码登录</p>
+        <Button onClick={() => navigate('/login')} className="w-full" size="lg">前往登录</Button>
       </div>
     );
   }
 
   return (
     <div>
-      <h2 className="text-xl font-semibold text-text-primary mb-1">找回密码</h2>
-      <p className="text-sm text-text-secondary mb-6">
-        {step === 'email' ? '输入您的注册邮箱' : '输入验证码和新密码'}
+      <h2 className="font-display text-[25px] tracking-[-0.02em] font-bold text-rd-ink mb-1">找回密码</h2>
+      <p className="text-[13px] text-rd-muted mb-5">
+        {step === 'email' ? '输入您的注册邮箱，获取重置验证码' : '输入验证码和新密码'}
       </p>
 
       {step === 'email' ? (
         <div className="space-y-4">
-          <Input label="邮箱" type="email" placeholder="your@email.com" icon={<Mail size={16} />}
+          <Input label="邮箱" type="email" placeholder="you@example.com" icon={<Mail size={16} />}
+            autoComplete="email"
             value={email} onChange={(e) => setEmail(e.target.value)} />
           {error && (
-            <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-              className="text-sm text-error bg-error/5 px-3 py-2 rounded-lg border border-error/20">{error}</motion.p>
+            <p role="alert" className="flex items-start gap-2 text-xs text-rd-danger bg-rd-danger-soft px-3 py-2 rounded-[9px] border border-rd-danger/25">
+              <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" /><span>{error}</span>
+            </p>
           )}
           <Button onClick={handleSendCode} className="w-full" size="lg" disabled={!email} loading={sendingCode}>
             发送验证码
@@ -104,12 +104,13 @@ export default function ForgotPasswordPage() {
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="flex gap-2">
-            <div className="flex-1">
-              <Input label="验证码" placeholder="6位验证码" icon={<Shield size={16} />}
+          <div className="flex gap-2 items-start">
+            <div className="flex-1 min-w-0">
+              <Input label="验证码" placeholder="6 位验证码" icon={<Shield size={16} />}
+                autoComplete="one-time-code"
                 value={code} onChange={(e) => setCode(e.target.value)} />
             </div>
-            <div className="flex items-end">
+            <div className="flex items-end h-10 mt-[22px]">
               <Button type="button" variant="secondary" onClick={handleSendCode}
                 disabled={countdown > 0} loading={sendingCode} className="h-10 whitespace-nowrap">
                 {countdown > 0 ? `${countdown}s` : '重新发送'}
@@ -117,19 +118,22 @@ export default function ForgotPasswordPage() {
             </div>
           </div>
           <Input label="新密码" type="password" placeholder="至少 8 位" icon={<Lock size={16} />}
+            autoComplete="new-password"
             value={password} onChange={(e) => setPassword(e.target.value)} />
           <Input label="确认新密码" type="password" placeholder="再次输入密码" icon={<Lock size={16} />}
+            autoComplete="new-password"
             value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
           {error && (
-            <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-              className="text-sm text-error bg-error/5 px-3 py-2 rounded-lg border border-error/20">{error}</motion.p>
+            <p role="alert" className="flex items-start gap-2 text-xs text-rd-danger bg-rd-danger-soft px-3 py-2 rounded-[9px] border border-rd-danger/25">
+              <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" /><span>{error}</span>
+            </p>
           )}
           <Button type="submit" className="w-full" size="lg" loading={loading}>重置密码</Button>
         </form>
       )}
 
-      <p className="text-center text-sm text-text-secondary mt-6">
-        <Link to="/login" className="text-accent hover:text-accent-light font-medium transition-colors">返回登录</Link>
+      <p className="text-center text-xs text-rd-muted mt-5">
+        <Link to="/login" className="text-rd-blue font-semibold hover:underline transition-colors">返回登录</Link>
       </p>
     </div>
   );

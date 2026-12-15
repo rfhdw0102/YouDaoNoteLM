@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Mail, Lock, Shield } from 'lucide-react';
+import { Mail, Lock, Shield, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { getErrorMessage } from '../utils/error';
 import Button from '../components/ui/Button';
@@ -69,19 +69,21 @@ export default function RegisterPage() {
 
   return (
     <div>
-      <h2 className="text-xl font-semibold text-text-primary mb-1">注册</h2>
-      <p className="text-sm text-text-secondary mb-6">创建您的 YoudaoNoteLM 账户</p>
+      <h2 className="font-display text-[25px] tracking-[-0.02em] font-bold text-rd-ink mb-1">创建账户</h2>
+      <p className="text-[13px] text-rd-muted mb-5">开始构建你的研究桌面</p>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Input label="邮箱" type="email" placeholder="your@email.com" icon={<Mail size={16} />}
+        <Input label="邮箱" type="email" placeholder="you@example.com" icon={<Mail size={16} />}
+          autoComplete="email"
           value={email} onChange={(e) => setEmail(e.target.value)} />
 
-        <div className="flex gap-2">
-          <div className="flex-1">
-            <Input label="验证码" placeholder="6位验证码" icon={<Shield size={16} />}
+        <div className="flex gap-2 items-start">
+          <div className="flex-1 min-w-0">
+            <Input label="验证码" placeholder="6 位验证码" icon={<Shield size={16} />}
+              autoComplete="one-time-code"
               value={code} onChange={(e) => setCode(e.target.value)} />
           </div>
-          <div className="flex items-end">
+          <div className="flex items-end h-10 mt-[22px]">
             <Button type="button" variant="secondary" onClick={handleSendCode}
               disabled={!email || countdown > 0} loading={sendingCode} className="h-10 whitespace-nowrap">
               {countdown > 0 ? `${countdown}s` : '获取验证码'}
@@ -90,25 +92,31 @@ export default function RegisterPage() {
         </div>
 
         <Input label="密码" type="password" placeholder="至少 8 位，包含字母和数字" icon={<Lock size={16} />}
+          autoComplete="new-password"
           value={password} onChange={(e) => setPassword(e.target.value)} />
 
         <Input label="确认密码" type="password" placeholder="再次输入密码" icon={<Lock size={16} />}
+          autoComplete="new-password"
           value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
 
         {error && (
-          <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
-            className="text-sm text-error bg-error/5 px-3 py-2 rounded-lg border border-error/20">{error}</motion.p>
+          <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} role="alert"
+            className="flex items-start gap-2 text-xs text-rd-danger bg-rd-danger-soft px-3 py-2 rounded-[9px] border border-rd-danger/25">
+            <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" /><span>{error}</span>
+          </motion.p>
         )}
         {success && (
-          <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}
-            className="text-sm text-success bg-success/5 px-3 py-2 rounded-lg border border-success/20">{success}</motion.p>
+          <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} role="status"
+            className="flex items-start gap-2 text-xs text-rd-success bg-rd-success-soft px-3 py-2 rounded-[9px] border border-rd-success/25">
+            <CheckCircle2 size={14} className="mt-0.5 flex-shrink-0" /><span>{success}</span>
+          </motion.p>
         )}
 
         <Button type="submit" className="w-full" size="lg" loading={loading}>注册</Button>
       </form>
 
-      <p className="text-center text-sm text-text-secondary mt-6">
-        已有账户？ <Link to="/login" className="text-accent hover:text-accent-light font-medium transition-colors">立即登录</Link>
+      <p className="text-center text-xs text-rd-muted mt-5">
+        已有账户？ <Link to="/login" className="text-rd-blue font-semibold hover:underline transition-colors">立即登录</Link>
       </p>
     </div>
   );
