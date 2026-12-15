@@ -363,12 +363,21 @@ func TestCollectionVersionIsolatedByEmbeddingIdentityAndDimension(t *testing.T) 
 	if !isUserCollection(7, userCollectionPrefix(7)) || !isUserCollection(7, userCollectionName(7, first)) || isUserCollection(8, userCollectionName(7, first)) {
 		t.Fatal("user collection ownership matching is incorrect")
 	}
+	for _, invalid := range []string{
+		"user_7_chunks_archive", "user_7_chunks_x", "user_77_chunks_0123456789ab_3",
+		"user_7_chunks_0123456789ab_0", "user_7_chunks_0123456789aZ_3", "user_8_chunks_0123456789ab_3",
+	} {
+		if isUserCollection(7, invalid) {
+			t.Fatalf("must not treat %q as user 7 version collection", invalid)
+		}
+	}
 }
 
 func TestQdrantDropAndSourceDeleteCoverAllCollectionVersions(t *testing.T) {
 	first := EmbeddingSpec{Identity: "model-a", Dimension: 3}
 	second := EmbeddingSpec{Identity: "model-b", Dimension: 4}
-	collections := []string{userCollectionPrefix(7), userCollectionName(7, first), userCollectionName(7, second), userCollectionName(8, first)}
+	collections := []string{userCollectionPrefix(7), userCollectionName(7, first), userCollectionName(7, second), userCollectionName(8, first),
+		"user_7_chunks_archive", "user_7_chunks_x"}
 	var deletedPoints, dropped []string
 	store := testQdrantStore()
 	store.listCollections = func(context.Context) ([]string, error) { return collections, nil }
@@ -389,6 +398,11 @@ func TestQdrantDropAndSourceDeleteCoverAllCollectionVersions(t *testing.T) {
 	}
 	if len(deletedPoints) != 3 || len(dropped) != 3 {
 		t.Fatalf("expected all 3 user versions, got points=%v dropped=%v", deletedPoints, dropped)
+	}
+	for _, name := range append(deletedPoints, dropped...) {
+		if name == "user_7_chunks_archive" || name == "user_7_chunks_x" || name == userCollectionName(8, first) {
+			t.Fatalf("unrelated collection touched: %q", name)
+		}
 	}
 }
 

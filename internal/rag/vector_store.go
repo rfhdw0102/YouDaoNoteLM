@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"strings"
+	"regexp"
 
 	"github.com/cloudwego/eino/components/embedding"
 	"github.com/cloudwego/eino/schema"
@@ -119,12 +119,17 @@ func userCollectionPrefix(userID uint) string {
 // userCollectionName 以 Embedding identity + dimension 隔离不同向量空间。
 func userCollectionName(userID uint, spec EmbeddingSpec) string {
 	identity := sha256.Sum256([]byte(spec.Identity))
-	return fmt.Sprintf("%s_%x_%d", userCollectionPrefix(userID), identity[:6], spec.Dimension)
+	return fmt.Sprintf("%s_%012x_%d", userCollectionPrefix(userID), identity[:6], spec.Dimension)
 }
 
+// isUserCollection 仅接受旧版精确名或严格符合当前生成结构的版本名，避免误删相似前缀 Collection。
 func isUserCollection(userID uint, collection string) bool {
 	prefix := userCollectionPrefix(userID)
-	return collection == prefix || strings.HasPrefix(collection, prefix+"_")
+	if collection == prefix {
+		return true
+	}
+	pattern := regexp.MustCompile(`^` + regexp.QuoteMeta(prefix) + `_[0-9a-f]{12}_[1-9][0-9]*$`)
+	return pattern.MatchString(collection)
 }
 
 // prepareDocuments 生成确定 ID，并把 Metadata 规范化为 Qdrant 支持的类型。

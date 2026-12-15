@@ -67,6 +67,13 @@
 | N5 不可用时 reimport 假成功 | Medium | 初始化失败保留 nil ingestion service，reimport 返回未初始化错误 | `TestReimportReturnsErrorWhenIngestionUnavailable` |
 | N6 组件缓存无限增长 | Medium | 新配置组件插入时淘汰该用户旧 indexer/retriever，维度缓存同样仅保留当前 identity | `TestQdrantEvictsOldComponentsAfterRepeatedConfigChanges` |
 
+## 终审修复（N7，2026-12-16）
+
+- 收紧 Collection 归属判断：仅接受旧版精确名 `user_<id>_chunks` 或严格版本名 `^user_<id>_chunks_[0-9a-f]{12}_[1-9][0-9]*$`；版本名统一补零为 12 位十六进制。
+- Qdrant/Milvus 的 `DropUserCollection` 与 `DeleteBySourceID` 均复用该判断，不再按宽泛前缀匹配。
+- 负向测试覆盖 `user_7_chunks_archive`、`user_7_chunks_x` 及其他用户 ID，并断言 Drop/Delete 不会触碰这些 Collection。
+- 验证：变更 Go 文件 gofmt；`go vet ./...`、`go test -count=1 ./...`、`go build -o server ./cmd/server`、Compose 静态检查、`git diff --check` 均通过。
+
 ## 缺口
 
 | 类型 | 项目 | 原因 | 影响 | 开发可以做什么 | 阻塞后续 |
