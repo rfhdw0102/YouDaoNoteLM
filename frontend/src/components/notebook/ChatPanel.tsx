@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Send, Plus, MessageSquare, Trash2, Loader2,
-  ChevronDown, Sparkles, Edit3, Square, X, Copy, Check,
-  Bot, Settings
+  Plus, MessageSquare, Trash2, Loader2,
+  ChevronDown, Sparkles, Edit3, X, Copy, Check,
+  Bot, Settings, BookOpen
 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -15,9 +15,25 @@ import type { UserLLMConfig } from '../../api/userConfig';
 import type { Reference, ChatMessageFeedback } from '../../types';
 import type { Root, Text } from 'mdast';
 import AnswerFeedbackControls from './AnswerFeedbackControls';
+import CitationChip from './CitationChip';
+import ResearchComposer from '../ui/ResearchComposer';
+import { emitEvidenceEvent } from '../../utils/evidenceBus';
+
+function referenceMatchesSource(ref: Reference, sourceId: string): boolean {
+  return String(ref.sourceId) === String(sourceId);
+}
+
+/** 稳定 sourceId 缺失时，按来源标题匹配对应行 */
+function resolveSourceId(ref: Reference, notebook: { sources: { id: string; name: string }[] } | undefined): string | undefined {
+  if (ref.sourceId) {
+    const exact = notebook?.sources.find((s) => referenceMatchesSource(ref, s.id));
+    if (exact) return exact.id;
+  }
+  return notebook?.sources.find((s) => s.name === ref.sourceName)?.id;
+}
 
 // Reference popover component
-function ReferencePopover({ references, startIndex = 1 }: { references: Reference[]; startIndex?: number }) {
+function ReferencePopover({ references, startIndex = 1, notebook }: { references: Reference[]; startIndex?: number; notebook?: { sources: { id: string; name: string }[] } }) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -81,29 +97,41 @@ function ReferencePopover({ references, startIndex = 1 }: { references: Referenc
   };
 
   return (
-    <sup className="inline-flex gap-0.5 text-xs relative">
-      {references.map((ref, idx) => (
-        <span key={idx}>
-          <button
-            ref={(el) => { buttonRefs.current[idx] = el; }}
-            onClick={(e) => handleToggle(idx, e)}
-            className="inline-flex items-center justify-center w-4 h-4 rounded text-[10px] font-bold bg-accent/20 text-accent hover:bg-accent/30 transition-colors cursor-pointer"
-          >
-            {startIndex + idx}
-          </button>
+    <span className="inline-flex gap-0.5 text-xs relative align-[1px]">
+      {references.map((ref, idx) => {
+        const sourceId = resolveSourceId(ref, notebook);
+        return (
+          <span key={idx}>
+            <CitationChip
+              index={startIndex + idx}
+              sourceId={sourceId}
+              title={ref.sourceName}
+              onHover={(id) => emitEvidenceEvent({ type: 'hover', sourceId: id })}
+              onFocus={(id) => emitEvidenceEvent({ type: 'focus', sourceId: id })}
+              onClick={(id) => emitEvidenceEvent({ type: 'locate', sourceId: id })}
+            />
+            <button
+              ref={(el) => { buttonRefs.current[idx] = el; }}
+              onClick={(e) => handleToggle(idx, e)}
+              className="inline-flex items-center justify-center w-4 h-4 rounded text-[10px] font-bold bg-rd-blue-soft text-rd-blue hover:bg-rd-blue/30 transition-colors cursor-pointer"
+              aria-label={`查看引用原文 ${startIndex + idx}`}
+              title="查看引用原文"
+            >
+              ↗
+            </button>
           {openIndex === idx && (
             <div
               ref={popoverRef}
               style={popoverStyle}
-              className="w-72 bg-bg-card border border-border-light rounded-xl shadow-xl overflow-hidden"
+              className="w-72 bg-rd-sheet border border-rd-line rounded-[14px] shadow-[var(--rd-shadow)] overflow-hidden"
             >
-              <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-bg-secondary/50">
-                <span className="text-xs font-medium text-accent truncate">{ref.sourceName}</span>
+              <div className="flex items-center justify-between px-3 py-2 border-b border-rd-line bg-rd-canvas/50">
+                <span className="text-xs font-medium text-rd-blue truncate">{ref.sourceName}</span>
                 <button
                   onClick={() => setOpenIndex(null)}
-                  className="p-0.5 hover:bg-bg-hover rounded cursor-pointer"
+                  className="p-0.5 hover:bg-rd-hover rounded cursor-pointer"
                 >
-                  <X size={12} className="text-text-muted" />
+                  <X size={12} className="text-rd-muted" />
                 </button>
               </div>
               <div className="px-3 py-2 max-h-48 overflow-y-auto">
@@ -111,7 +139,7 @@ function ReferencePopover({ references, startIndex = 1 }: { references: Referenc
                   <Markdown remarkPlugins={[remarkGfm]}>{ref.chunkContent}</Markdown>
                 </div>
               </div>
-              <div className="px-3 py-1.5 border-t border-border bg-bg-secondary/30 flex justify-end">
+              <div className="px-3 py-1.5 border-t border-rd-line bg-rd-canvas/30 flex justify-end">
                 <button
                   onClick={async (e) => {
                     e.stopPropagation();
@@ -140,16 +168,17 @@ function ReferencePopover({ references, startIndex = 1 }: { references: Referenc
                       console.error('Failed to copy:', err);
                     }
                   }}
-                  className="flex items-center gap-1 text-[10px] text-text-muted hover:text-accent transition-colors cursor-pointer"
+                  className="flex items-center gap-1 text-[10px] text-rd-muted hover:text-rd-blue transition-colors cursor-pointer"
                 >
                   <Copy size={10} /> 复制
                 </button>
               </div>
             </div>
           )}
-        </span>
-      ))}
-    </sup>
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
@@ -181,7 +210,7 @@ function remarkExtractReferences(references: Reference[]) {
           parts.push({
             type: 'referenceMarker',
             data: {
-              hName: 'sup',
+              hName: 'span',
               hProperties: {
                 className: 'ref-marker',
                 'data-ref-idx': refIdx,
@@ -232,10 +261,12 @@ function stripTrailingReferenceList(content: string): string {
 // Custom markdown component with reference support
 function MarkdownWithReferences({
   content,
-  references
+  references,
+  notebook,
 }: {
   content: string;
   references?: Reference[];
+  notebook?: { sources: { id: string; name: string }[] };
 }) {
   const displayContent = stripTrailingReferenceList(content);
   if (!displayContent) {
@@ -252,7 +283,7 @@ function MarkdownWithReferences({
       <Markdown
         remarkPlugins={remarkPlugins}
         components={{
-          sup: (props) => {
+          span: (props) => {
             const refIdx = (props as Record<string, unknown>)['data-ref-idx'] as string | undefined;
             if (refIdx !== undefined && references) {
               const idx = parseInt(refIdx);
@@ -262,11 +293,12 @@ function MarkdownWithReferences({
                   <ReferencePopover
                     references={[ref]}
                     startIndex={idx + 1}
+                    notebook={notebook}
                   />
                 );
               }
             }
-            return <sup {...props} />;
+            return <span {...props} />;
           },
         }}
       >
@@ -298,7 +330,7 @@ function CopyButton({
 
   const baseClasses = variant === 'light'
     ? 'text-white/70 hover:text-white'
-    : 'text-text-muted hover:text-accent';
+    : 'text-rd-muted hover:text-rd-blue';
 
   return (
     <button
@@ -494,13 +526,13 @@ export default function ChatPanel() {
   };
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="rd h-full flex flex-col bg-rd-canvas text-rd-ink">
       {/* Header with conversation switcher */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-rd-line flex-shrink-0 bg-rd-sheet">
         <div className="relative">
           <button
             onClick={() => setShowConvList(!showConvList)}
-            className="flex items-center gap-2 text-sm font-medium text-text-primary hover:text-accent transition-colors cursor-pointer"
+            className="flex items-center gap-2 text-sm font-medium text-rd-ink hover:text-rd-blue transition-colors cursor-pointer"
           >
             <MessageSquare size={15} />
             <span className="max-w-[200px] truncate">{conversation?.title || '新对话'}</span>
@@ -515,7 +547,7 @@ export default function ChatPanel() {
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
-                  className="absolute left-0 top-full mt-2 w-72 bg-bg-card border border-border-light rounded-xl shadow-xl z-50 max-h-80 overflow-y-auto"
+                  className="absolute left-0 top-full mt-2 w-72 bg-rd-sheet border border-rd-line rounded-[14px] shadow-[var(--rd-shadow)] z-50 max-h-80 overflow-y-auto"
                 >
                   <div className="p-2">
                     <button
@@ -527,18 +559,18 @@ export default function ChatPanel() {
                           console.error('Failed to create conversation:', err);
                         }
                       }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-accent hover:bg-accent-glow transition-colors cursor-pointer"
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-rd-blue hover:bg-rd-blue-soft transition-colors cursor-pointer"
                     >
                       <Plus size={13} /> 新建对话
                     </button>
                   </div>
-                  <div className="border-t border-border px-2 py-1">
+                  <div className="border-t border-rd-line px-2 py-1">
                     {notebook.conversations.map((conv) => (
                       <div
                         key={conv.id}
                         className={cn(
                           'group flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-all',
-                          conversation?.id === conv.id ? 'bg-accent/10 text-accent' : 'text-text-secondary hover:bg-bg-hover'
+                          conversation?.id === conv.id ? 'bg-rd-blue-soft text-rd-blue' : 'text-rd-ink-2 hover:bg-rd-hover'
                         )}
                         onClick={() => {
                           setCurrentConversation(conv.id);
@@ -557,7 +589,7 @@ export default function ChatPanel() {
                               if (e.key === 'Escape') setEditingConvId(null);
                             }}
                             onClick={(e) => e.stopPropagation()}
-                            className="flex-1 text-xs bg-transparent outline-none border-b border-accent"
+                            className="flex-1 text-xs bg-transparent outline-none border-b border-rd-blue"
                           />
                         ) : (
                           <span className="flex-1 text-xs truncate">{conv.title}</span>
@@ -584,12 +616,12 @@ export default function ChatPanel() {
                             }
                           }}
                           disabled={deletingConvId === conv.id}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-error/10 transition-all cursor-pointer disabled:opacity-50"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-rd-danger-soft transition-all cursor-pointer disabled:opacity-50"
                         >
                           {deletingConvId === conv.id ? (
-                            <Loader2 size={11} className="animate-spin text-error" />
+                            <Loader2 size={11} className="animate-spin text-rd-danger" />
                           ) : (
-                            <Trash2 size={11} className="text-error" />
+                            <Trash2 size={11} className="text-rd-danger" />
                           )}
                         </button>
                       </div>
@@ -606,21 +638,25 @@ export default function ChatPanel() {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+      <div className="flex-1 overflow-y-auto px-6 py-5">
         {(!conversation || conversation.messages.length === 0) && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             className="flex flex-col items-center justify-center h-full text-center"
           >
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-accent/20 to-teal/20 flex items-center justify-center mb-4">
-              <Sparkles size={28} className="text-accent" />
+            <div className="chat-intro text-center mb-5">
+              <h2 className="font-display text-[19px] font-semibold tracking-[-0.015em] text-rd-ink">{notebook.name}</h2>
+              <p className="text-[11.5px] text-rd-muted">基于 {selectedSources.length} 个来源提问，引用可回到原文</p>
             </div>
-            <p className="text-sm text-text-secondary max-w-xs whitespace-pre-line">
+            <div className="w-14 h-14 rounded-2xl bg-rd-blue-soft flex items-center justify-center mb-3">
+              <Sparkles size={24} className="text-rd-blue" />
+            </div>
+            <p className="text-[13px] text-rd-ink-2 max-w-xs whitespace-pre-line">
               你好！我是你的知识库助手，可以帮你阅读资料、回答问题、总结内容。
             </p>
-            <p className="text-xs text-text-muted max-w-xs mt-2">
-              💡 在左侧「资料来源」中选择文档，对话时我会基于所选资料为你精准解答
+            <p className="text-[11.5px] text-rd-muted max-w-xs mt-2">
+              在左侧「证据架」中选择资料，对话时我会基于所选资料为你精准解答
             </p>
           </motion.div>
         )}
@@ -633,39 +669,61 @@ export default function ChatPanel() {
             className={cn('flex gap-3', msg.role === 'user' ? 'justify-end' : 'justify-start')}
           >
             {msg.role === 'assistant' && (
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-accent to-teal flex items-center justify-center flex-shrink-0 mt-0.5">
-                <Sparkles size={13} className="text-white" />
+              <div className="w-7 h-7 rounded-lg bg-rd-blue-soft flex items-center justify-center flex-shrink-0 mt-0.5">
+                <Sparkles size={13} className="text-rd-blue" />
               </div>
             )}
             {msg.role === 'user' ? (
               <div className="flex flex-col items-end gap-1.5 max-w-[80%]">
-                <div className="rounded-2xl rounded-br-md px-4 py-3 text-sm bg-accent text-white">
+                <div className="rounded-[14px] rounded-br-[4px] px-3.5 py-2.5 text-[13.5px] bg-rd-blue-soft text-rd-ink">
                   <div className="whitespace-pre-wrap leading-relaxed select-text">{msg.content}</div>
                 </div>
                 <CopyButton content={msg.content} onCopy={handleCopy} variant="dark" />
               </div>
             ) : (
-              <div className="group relative max-w-[80%] rounded-2xl rounded-bl-md px-4 py-3 text-sm bg-bg-card border border-border-light">
+              <div className="group relative max-w-[100%] text-[13.5px] leading-[1.7] text-rd-ink">
+                <div className="assistant-label font-display text-[11px] font-semibold text-rd-blue mb-1 flex items-center gap-1.5">
+                  <Sparkles size={12} /> YoudaoNoteLM
+                </div>
                 {/* AI message with loading state */}
                 {msg.isStreaming && !msg.content ? (
                   <div className="flex items-center gap-2 py-1">
-                    <Loader2 size={14} className="animate-spin text-accent" />
-                    <span className="text-sm text-text-muted">正在思考...</span>
+                    <Loader2 size={14} className="animate-spin text-rd-blue" />
+                    <span className="text-sm text-rd-muted">正在思考...</span>
                   </div>
                 ) : (
                   <div>
                     <MarkdownWithReferences
                       content={msg.isStreaming ? displayContent : msg.content}
                       references={msg.references}
+                      notebook={notebook}
                     />
                     {msg.isStreaming && (
-                      <span className="inline-block w-0.5 h-3 bg-accent ml-0.5 animate-pulse" />
+                      <span className="inline-block w-0.5 h-3 bg-rd-blue ml-0.5 animate-pulse" />
                     )}
                   </div>
                 )}
 
+                {/* 来源卡：点击回到证据架并定位 */}
+                {!msg.isStreaming && !!msg.references?.length && (
+                  <div className="flex gap-1.5 flex-wrap mt-2">
+                    {msg.references.map((ref, i) => {
+                      const id = resolveSourceId(ref, notebook);
+                      return (
+                        <button
+                          key={`${ref.sourceId}-${i}`}
+                          onClick={() => emitEvidenceEvent({ type: 'locate', sourceId: id })}
+                          className="inline-flex items-center gap-1 border border-rd-line rounded-[7px] bg-rd-sheet px-[7px] py-1 text-[10.5px] text-rd-ink-2 hover:border-rd-blue hover:text-rd-blue transition-colors cursor-pointer"
+                        >
+                          <BookOpen size={11} /> {ref.sourceName}{ref.parentBlockId ? ` · p.${ref.parentBlockId}` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {!msg.isStreaming && (
-                  <div className="flex items-center gap-2 mt-2 pt-2 border-t border-border">
+                  <div className="flex items-center gap-2 mt-2">
                     <CopyButton content={msg.content} onCopy={handleCopy} variant="dark" />
                     {/* Feedback controls: only for persisted assistant messages with numeric ID */}
                     {msg.role === 'assistant' && /^\d+$/.test(msg.id) && currentNotebookId && currentConversationId && (
@@ -682,8 +740,8 @@ export default function ChatPanel() {
               </div>
             )}
             {msg.role === 'user' && (
-              <div className="w-7 h-7 rounded-lg bg-accent/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <span className="text-xs font-bold text-accent">我</span>
+              <div className="w-7 h-7 rounded-lg bg-rd-blue-soft flex items-center justify-center flex-shrink-0 mt-0.5">
+                <span className="text-xs font-bold text-rd-blue">我</span>
               </div>
             )}
           </motion.div>
@@ -693,121 +751,94 @@ export default function ChatPanel() {
       </div>
 
       {/* Input area */}
-      <div className="px-4 pb-4 flex-shrink-0">
-        <div className="chat-input-container relative rounded-2xl border border-border-light bg-bg-card transition-colors">
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={isStreaming ? 'AI 正在生成中...' : '请输入问题'}
-            rows={2}
-            disabled={isStreaming}
-            className={cn(
-              'w-full bg-transparent text-sm px-4 py-3 resize-none outline-none',
-              isStreaming
-                ? 'text-text-muted placeholder:text-text-muted cursor-not-allowed'
-                : 'text-text-primary placeholder:text-text-muted'
-            )}
-          />
-          <div className="flex items-center justify-between px-3 pb-2">
-            <div className="flex items-center gap-2">
-              {llmConfigs.length > 0 ? (
-                <div className="relative" ref={modelListRef}>
-                  <button
-                    onClick={() => !isStreaming && setShowModelList(!showModelList)}
-                    disabled={isStreaming}
-                    className={cn(
-                      'flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg border transition-all cursor-pointer',
-                      showModelList
-                        ? 'bg-accent/10 border-accent/30 text-accent'
-                        : 'bg-bg-hover border-border-light text-text-secondary hover:border-accent/30 hover:text-accent'
-                    )}
-                  >
-                    <Bot size={12} />
-                    <span className="max-w-[120px] truncate">
-                      {llmConfigs.find((c) => c.id === selectedLlmConfigId)?.name || '选择模型'}
-                    </span>
-                    <ChevronDown size={11} className={cn('transition-transform', showModelList && 'rotate-180')} />
-                  </button>
+      <div className="px-[18px] pb-4 flex-shrink-0">
+        <ResearchComposer
+          compact
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={isStreaming ? 'AI 正在生成中...' : '向这些资料提问…'}
+          rows={2}
+          disabled={isStreaming}
+          streaming={isStreaming}
+          onSend={handleSend}
+          onStop={handleStop}
+          scopeLabel={`仅本笔记本 · ${selectedSources.length} 个来源`}
+          attachLabel="添加资料"
+          onAttach={() => emitEvidenceEvent({ type: 'locate', sourceId: undefined })}
+          sendDisabled={llmConfigs.length === 0}
+          sendDisabledReason={llmConfigs.length === 0 ? '请先配置 LLM' : '请输入问题'}
+          leading={
+            llmConfigs.length > 0 ? (
+              <div className="relative" ref={modelListRef}>
+                <button
+                  onClick={() => !isStreaming && setShowModelList(!showModelList)}
+                  disabled={isStreaming}
+                  className={cn(
+                    'flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-lg border transition-all cursor-pointer',
+                    showModelList
+                      ? 'bg-rd-blue-soft border-rd-blue/30 text-rd-blue'
+                      : 'bg-rd-hover border-rd-line text-rd-ink-2 hover:border-rd-blue/30 hover:text-rd-blue'
+                  )}
+                >
+                  <Bot size={12} />
+                  <span className="max-w-[120px] truncate">
+                    {llmConfigs.find((c) => c.id === selectedLlmConfigId)?.name || '选择模型'}
+                  </span>
+                  <ChevronDown size={11} className={cn('transition-transform', showModelList && 'rotate-180')} />
+                </button>
 
-                  <AnimatePresence>
-                    {showModelList && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 4 }}
-                        className="absolute left-0 bottom-full mb-1 w-56 bg-bg-card border border-border-light rounded-xl shadow-xl z-50 overflow-hidden"
-                      >
-                        <div className="p-1.5">
-                          {llmConfigs.map((config) => (
-                            <button
-                              key={config.id}
-                              onClick={() => {
-                                setSelectedLlmConfigId(config.id);
-                                setShowModelList(false);
-                              }}
-                              className={cn(
-                                'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all cursor-pointer',
-                                config.id === selectedLlmConfigId
-                                  ? 'bg-accent/10 text-accent'
-                                  : 'text-text-secondary hover:bg-bg-hover'
-                              )}
-                            >
-                              <div className={cn(
-                                'w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0',
-                                config.id === selectedLlmConfigId ? 'bg-accent/20' : 'bg-bg-hover'
-                              )}>
-                                <Bot size={12} className={config.id === selectedLlmConfigId ? 'text-accent' : 'text-text-muted'} />
-                              </div>
-                              <div className="flex-1 text-left min-w-0">
-                                <div className="font-medium truncate">{config.name || config.model}</div>
-                                <div className="text-[10px] text-text-muted truncate">{config.provider} · {config.model}</div>
-                              </div>
-                              {config.id === selectedLlmConfigId && (
-                                <Check size={12} className="text-accent flex-shrink-0" />
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              ) : (
-                <span className="flex items-center gap-1 text-[11px] text-warning">
-                  <Settings size={11} />
-                  请先配置 LLM
-                </span>
-              )}
-              {selectedSources.length > 0 && (
-                <span className="text-[10px] text-accent bg-accent-glow px-1.5 py-0.5 rounded">
-                  基于 {selectedSources.length} 份资料
-                </span>
-              )}
-            </div>
-            {isStreaming ? (
-              <button
-                onClick={handleStop}
-                className="p-2 rounded-lg bg-error/80 text-white hover:bg-error transition-all cursor-pointer shadow-md shadow-error/30"
-              >
-                <Square size={16} />
-              </button>
+                <AnimatePresence>
+                  {showModelList && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 4 }}
+                      className="absolute left-0 bottom-full mb-1 w-56 bg-rd-sheet border border-rd-line rounded-xl shadow-[var(--rd-shadow)] z-50 overflow-hidden"
+                    >
+                      <div className="p-1.5">
+                        {llmConfigs.map((config) => (
+                          <button
+                            key={config.id}
+                            onClick={() => {
+                              setSelectedLlmConfigId(config.id);
+                              setShowModelList(false);
+                            }}
+                            className={cn(
+                              'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-all cursor-pointer',
+                              config.id === selectedLlmConfigId
+                                ? 'bg-rd-blue-soft text-rd-blue'
+                                : 'text-rd-ink-2 hover:bg-rd-hover'
+                            )}
+                          >
+                            <div className={cn(
+                              'w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0',
+                              config.id === selectedLlmConfigId ? 'bg-rd-blue/20' : 'bg-rd-hover'
+                            )}>
+                              <Bot size={12} className={config.id === selectedLlmConfigId ? 'text-rd-blue' : 'text-rd-muted'} />
+                            </div>
+                            <div className="flex-1 text-left min-w-0">
+                              <div className="font-medium truncate">{config.name || config.model}</div>
+                              <div className="text-[10px] text-rd-muted truncate">{config.provider} · {config.model}</div>
+                            </div>
+                            {config.id === selectedLlmConfigId && (
+                              <Check size={12} className="text-rd-blue flex-shrink-0" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             ) : (
-              <button
-                onClick={handleSend}
-                disabled={!input.trim() || llmConfigs.length === 0}
-                className={cn(
-                  'p-2 rounded-lg transition-all cursor-pointer',
-                  input.trim() && llmConfigs.length > 0
-                    ? 'bg-accent text-white hover:bg-accent-light shadow-md shadow-accent/30'
-                    : 'bg-bg-hover text-text-muted cursor-not-allowed'
-                )}
-              >
-                <Send size={16} />
-              </button>
-            )}
-          </div>
-        </div>
+              <span className="flex items-center gap-1 text-[11px] text-rd-warning">
+                <Settings size={11} />
+                请先配置 LLM
+              </span>
+            )
+          }
+        />
       </div>
     </div>
   );

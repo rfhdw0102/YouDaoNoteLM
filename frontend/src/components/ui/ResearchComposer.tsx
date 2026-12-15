@@ -1,4 +1,4 @@
-import { forwardRef, useRef, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useRef, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { ArrowUp, Square, Layers, Paperclip } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
@@ -17,7 +17,9 @@ interface ResearchComposerProps
   attachLabel?: string;
   onAttach?: () => void;
   /** 底部左侧补充控件（模型选择等） */
-  leading?: React.ReactNode;
+  leading?: ReactNode;
+  /** 额外禁用发送（如未配置 LLM） */
+  sendDisabled?: boolean;
   /** 发送键禁用原因（无障碍） */
   sendDisabledReason?: string;
 }
@@ -38,6 +40,7 @@ const ResearchComposer = forwardRef<HTMLTextAreaElement, ResearchComposerProps>(
       attachLabel,
       onAttach,
       leading,
+      sendDisabled,
       value,
       className,
       placeholder,
@@ -48,7 +51,7 @@ const ResearchComposer = forwardRef<HTMLTextAreaElement, ResearchComposerProps>(
     ref,
   ) => {
     const innerRef = useRef<HTMLTextAreaElement | null>(null);
-    const canSend = !streaming && String(value ?? '').trim().length > 0;
+    const canSend = !sendDisabled && !streaming && String(value ?? '').trim().length > 0;
 
     return (
       <div

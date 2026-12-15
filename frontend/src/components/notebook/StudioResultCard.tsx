@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Download, ArrowRight } from 'lucide-react';
+import { Download, ArrowRight, MoreHorizontal } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { formatDate } from '../../utils/format';
@@ -20,6 +20,12 @@ interface StudioResultCardProps {
   isSource?: boolean;
   onOpen: () => void;
   onExport?: () => void;
+  onMenu?: (e: React.MouseEvent) => void;
+  menu?: React.ReactNode;
+  editing?: boolean;
+  editValue?: string;
+  onEditChange?: (value: string) => void;
+  onEditFinish?: () => void;
 }
 
 /** Studio 结果卡：标题、类型、时间、打开 / 导出。 */
@@ -31,6 +37,12 @@ export default function StudioResultCard({
   isSource,
   onOpen,
   onExport,
+  onMenu,
+  menu,
+  editing,
+  editValue,
+  onEditChange,
+  onEditFinish,
 }: StudioResultCardProps) {
   const meta = TYPE_META[type];
   return (
@@ -46,8 +58,23 @@ export default function StudioResultCard({
           <Icon size={14} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <span className="text-[11.5px] font-semibold text-rd-ink truncate">{title}</span>
+          <span className="flex items-center gap-1.5 min-w-0">
+            {editing ? (
+              <input
+                autoFocus
+                value={editValue ?? ''}
+                onChange={(e) => onEditChange?.(e.target.value)}
+                onBlur={onEditFinish}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') onEditFinish?.();
+                  e.stopPropagation();
+                }}
+                onClick={(e) => e.stopPropagation()}
+                className="min-w-0 flex-1 bg-transparent text-[11.5px] text-rd-ink outline-none border-b border-rd-blue"
+              />
+            ) : (
+              <span className="text-[11.5px] font-semibold text-rd-ink truncate">{title}</span>
+            )}
             <span className="text-[10px] text-rd-muted bg-rd-hover px-1.5 py-px rounded-full whitespace-nowrap">{meta.label}</span>
           </span>
           <span className="block text-[10px] text-rd-muted mt-0.5">
@@ -55,7 +82,17 @@ export default function StudioResultCard({
           </span>
         </span>
         <ArrowRight size={13} className="text-rd-muted opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+        {onMenu && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onMenu(e); }}
+            className="p-0.5 rounded text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer flex-shrink-0"
+            aria-label="更多操作"
+          >
+            <MoreHorizontal size={13} />
+          </button>
+        )}
       </button>
+      {menu}
       {onExport && (
         <div className="px-2.5 pb-2 flex justify-end">
           <button

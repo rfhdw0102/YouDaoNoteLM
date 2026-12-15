@@ -17,6 +17,14 @@ import Button from '../ui/Button';
 import Input from '../ui/Input';
 import YoudaoImportPanel from './YoudaoImportPanel';
 import * as youdaoApi from '../../api/youdao';
+import { onEvidenceEvent } from '../../utils/evidenceBus';
+
+type SourceFilter = 'all' | 'file' | 'data' | 'url' | 'audio';
+
+interface SourcesPanelProps {
+  /** 由父级控制的引用来源高亮（可选）；未传时使用内部事件桥状态 */
+  citedSourceId?: string;
+}
 
 const sourceIcons: Record<SourceType, typeof FileText> = {
   file: FileText, url: Link, audio: Music, youdao: File, search: Globe,
@@ -42,7 +50,7 @@ function parseSearchContent(content: string): { results: SearchResultItem[]; sum
   return { results: [], summary: '' };
 }
 
-export default function SourcesPanel() {
+export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) {
   const {
     currentNotebookId, getCurrentNotebook, toggleSourceSelection,
     removeSource, batchRemoveSources, deleteFailedSources, renameSource,
@@ -53,6 +61,9 @@ export default function SourcesPanel() {
   const notebook = getCurrentNotebook();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const [hoveredSourceId, setHoveredSourceId] = useState<string | undefined>(citedSourceId);
+  const activeSourceId = citedSourceId ?? hoveredSourceId;
   const [showImportModal, setShowImportModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -108,6 +119,33 @@ export default function SourcesPanel() {
     }
   }, [notebook?.sources, audioPreview, audioTranscribing]);
 
+  // 引用 ↔ 证据架联动：hover/focus 高亮，点击定位；定位前恢复筛选与折叠
+  useEffect(() => {
+    setHoveredSourceId(citedSourceId);
+  }, [citedSourceId]);
+
+  useEffect(() => onEvidenceEvent((event) => {
+    if (event.type === 'hover' || event.type === 'focus') {
+      setHoveredSourceId(event.sourceId);
+      return;
+    }
+    if (event.type === 'locate') {
+      if (!event.sourceId) {
+        setHoveredSourceId(undefined);
+        return;
+      }
+      setHoveredSourceId(event.sourceId);
+      setSearchQuery('');
+      setSourceFilter('all');
+      setExpandedVectorized(true);
+      setExpandedUnvectorized(true);
+      window.setTimeout(() => {
+        const el = document.querySelector(`[data-evidence-source="${event.sourceId}"]`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    }
+  }), []);
+
   // 主从协同：监听主 agent 触发的搜索结果，同步到本地搜索面板状态（和普通搜索共用同一面板）
   useEffect(() => {
     if (!mainAgentSearchActive) {
@@ -139,9 +177,17 @@ export default function SourcesPanel() {
 
   if (!notebook || !currentNotebookId) return null;
 
-  const filteredSources = notebook.sources.filter((s) =>
-    s.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredSources = notebook.sources.filter((s) => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchesQuery = !q || s.name.toLowerCase().includes(q);
+    const matchesFilter =
+      sourceFilter === 'all' ||
+      (sourceFilter === 'file' && s.type === 'file' && !/\.(xlsx?|csv)$/i.test(s.name)) ||
+      (sourceFilter === 'data' && /\.(xlsx?|csv)$/i.test(s.name)) ||
+      (sourceFilter === 'url' && s.type === 'url') ||
+      (sourceFilter === 'audio' && s.type === 'audio');
+    return matchesQuery && matchesFilter;
+  });
 
   // 计算失效来源数量
   const failedCount = notebook.sources.filter(s => s.status === 'error').length;
@@ -483,32 +529,32 @@ export default function SourcesPanel() {
   // ---- Audio Preview ----
   if (audioPreview) {
     return (
-      <div className="h-full flex flex-col bg-bg-secondary/30">
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-border flex-shrink-0">
-          <button onClick={() => { setAudioPreview(null); setAudioTranscribing(false); }} className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer">
+      <div className="h-full flex flex-col bg-rd-sheet/30">
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-rd-line flex-shrink-0">
+          <button onClick={() => { setAudioPreview(null); setAudioTranscribing(false); }} className="p-1 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer">
             <ArrowLeft size={16} />
           </button>
-          <span className="text-sm font-medium text-text-primary truncate flex-1">音频转写预览 - {audioPreview.fileName}</span>
+          <span className="text-sm font-medium text-rd-ink truncate flex-1">音频转写预览 - {audioPreview.fileName}</span>
         </div>
         <div className="flex-1 overflow-y-auto p-4">
           {audioTranscribing ? (
-            <div className="flex flex-col items-center justify-center h-full gap-3 text-text-muted">
-              <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+            <div className="flex flex-col items-center justify-center h-full gap-3 text-rd-muted">
+              <div className="w-8 h-8 border-2 border-rd-blue border-t-transparent rounded-full animate-spin" />
               <p className="text-sm">音频转写中，请稍候...</p>
               <p className="text-xs">转写完成后将自动显示内容</p>
             </div>
           ) : (
             <div className="mb-3">
-              <p className="text-xs text-text-muted mb-2">转写内容（可编辑修改后确认导入）：</p>
+              <p className="text-xs text-rd-muted mb-2">转写内容（可编辑修改后确认导入）：</p>
               <textarea
                 value={audioPreviewContent}
                 onChange={(e) => setAudioPreviewContent(e.target.value)}
-                className="w-full h-64 p-3 rounded-lg bg-bg-card border border-border-light text-xs text-text-primary leading-relaxed resize-none focus:border-accent focus:outline-none"
+                className="w-full h-64 p-3 rounded-lg bg-rd-sheet border border-rd-line text-xs text-rd-ink leading-relaxed resize-none focus:border-rd-blue focus:outline-none"
               />
             </div>
           )}
         </div>
-        <div className="flex-shrink-0 p-4 border-t border-border flex gap-2">
+        <div className="flex-shrink-0 p-4 border-t border-rd-line flex gap-2">
           <Button size="sm" variant="secondary" onClick={() => { setAudioPreview(null); setAudioTranscribing(false); }}>取消</Button>
           {audioPreview.previewId && !audioTranscribing && (
             <Button
@@ -547,19 +593,19 @@ export default function SourcesPanel() {
   // ---- Content Viewer ----
   if (viewingSource) {
     return (
-      <div className="h-full flex flex-col bg-bg-secondary/30">
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-border flex-shrink-0">
-          <button onClick={() => setViewingSource(null)} className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer">
+      <div className="h-full flex flex-col bg-rd-sheet/30">
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-rd-line flex-shrink-0">
+          <button onClick={() => setViewingSource(null)} className="p-1 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer">
             <ArrowLeft size={16} />
           </button>
-          <span className="text-sm font-medium text-text-primary truncate flex-1">{viewingSource.name}</span>
+          <span className="text-sm font-medium text-rd-ink truncate flex-1">{viewingSource.name}</span>
         </div>
         {/* Download button for file types */}
         {viewingSource.type === 'file' && (
-          <div className="px-4 py-2 border-b border-border flex-shrink-0">
+          <div className="px-4 py-2 border-b border-rd-line flex-shrink-0">
             <button
               onClick={() => handleDownloadFile(viewingSource)}
-              className="flex items-center gap-1.5 text-xs text-accent hover:text-accent-light transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 text-xs text-rd-blue hover:text-rd-blue-light transition-colors cursor-pointer"
             >
               <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" strokeLinecap="round" strokeLinejoin="round" />
@@ -570,12 +616,12 @@ export default function SourcesPanel() {
         )}
         {/* Visit original URL for url types */}
         {viewingSource.type === 'url' && viewingSource.url && (
-          <div className="px-4 py-2 border-b border-border flex-shrink-0">
+          <div className="px-4 py-2 border-b border-rd-line flex-shrink-0">
             <a
               href={viewingSource.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-xs text-accent hover:text-accent-light transition-colors"
+              className="flex items-center gap-1.5 text-xs text-rd-blue hover:text-rd-blue-light transition-colors"
             >
               <Globe size={13} />
               访问原网站
@@ -583,14 +629,14 @@ export default function SourcesPanel() {
           </div>
         )}
         <div className="flex-1 overflow-y-auto p-4">
-          <div className="bg-bg-card rounded-lg border border-border-light p-4">
+          <div className="bg-rd-sheet rounded-lg border border-rd-line p-4">
             {viewLoading ? (
               <div className="flex items-center justify-center py-12">
-                <Loader2 size={20} className="animate-spin text-accent" />
-                <span className="ml-2 text-sm text-text-muted">加载中...</span>
+                <Loader2 size={20} className="animate-spin text-rd-blue" />
+                <span className="ml-2 text-sm text-rd-muted">加载中...</span>
               </div>
             ) : (
-              <pre className="whitespace-pre-wrap text-xs text-text-secondary leading-relaxed font-[family-name:var(--font-mono)]">
+              <pre className="whitespace-pre-wrap text-xs text-rd-ink-2 leading-relaxed font-[family-name:var(--font-mono)]">
                 {viewContent.markdown || '暂无内容'}
               </pre>
             )}
@@ -602,37 +648,55 @@ export default function SourcesPanel() {
 
   // ---- Main Panel ----
   return (
-    <div className="h-full flex flex-col bg-bg-secondary/30">
+    <div className="rd h-full flex flex-col bg-rd-rail text-rd-ink">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
+      <div className="flex items-center justify-between px-3.5 py-3 border-b border-rd-line flex-shrink-0 bg-rd-sheet">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-semibold text-text-primary">资料来源</h3>
-          <span className="text-xs text-text-muted bg-bg-hover px-1.5 py-0.5 rounded">{notebook.sources.length}</span>
+          <h3 className="text-[11px] font-semibold tracking-[0.04em] text-rd-muted uppercase">证据架</h3>
+          <span className="font-mono text-[10px] text-rd-muted bg-rd-hover rounded-full px-1.5 py-px">{notebook.sources.length}</span>
         </div>
-        <button onClick={() => setShowImportModal(true)} className="p-1.5 rounded-lg text-accent hover:bg-accent-glow transition-colors cursor-pointer">
+        <button onClick={() => setShowImportModal(true)} className="p-1.5 rounded-lg text-rd-blue hover:bg-rd-blue-soft transition-colors cursor-pointer" aria-label="添加资料">
           <Upload size={16} />
         </button>
       </div>
 
+      {/* 类型筛选 */}
+      <div className="flex gap-1 px-2.5 pt-2.5 pb-1.5 flex-wrap flex-shrink-0">
+        {([
+          ['all', '全部'], ['file', '文档'], ['data', '数据'], ['url', '网页'], ['audio', '音频'],
+        ] as [SourceFilter, string][]).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setSourceFilter(key)}
+            className={cn(
+              'text-[10.5px] text-rd-muted px-[7px] py-[3px] rounded-full cursor-pointer transition-colors',
+              sourceFilter === key ? 'bg-rd-sheet text-rd-blue shadow-[0_1px_3px_rgba(19,23,34,0.08)]' : 'hover:text-rd-ink'
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Search/URL input */}
-      <div className="px-3 py-2 border-b border-border flex-shrink-0 space-y-2">
+      <div className="px-3 py-2 border-b border-rd-line flex-shrink-0">
         <div className="relative">
-          <Globe size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
+          <Globe size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-rd-muted" />
           <input type="text" placeholder="输入网址导入，或关键词智能搜索..." value={importInput} onChange={(e) => setImportInput(e.target.value)} onKeyDown={handleImportInputKeyDown}
-            className="w-full h-8 pl-8 pr-3 rounded-md bg-bg-tertiary border border-border text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none" />
-          {importInput && <button onClick={() => setImportInput('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary cursor-pointer"><X size={12} /></button>}
+            className="w-full h-8 pl-8 pr-7 rounded-lg bg-rd-sheet border border-rd-line text-xs text-rd-ink placeholder:text-rd-muted focus:border-rd-blue focus:outline-none" />
+          {importInput && <button onClick={() => setImportInput('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-rd-muted hover:text-rd-ink cursor-pointer"><X size={12} /></button>}
         </div>
 
         {/* Search results dropdown */}
         {isSearchPanelOpen && (
-          <div className="w-full bg-bg-card border border-border-light rounded-lg shadow-lg overflow-hidden">
+          <div className="w-full bg-rd-sheet border border-rd-line rounded-lg shadow-lg overflow-hidden">
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-secondary/50">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-rd-line bg-rd-sheet/50">
               <div className="flex items-center gap-2">
                 {isSearchPanelCollapsed ? (
                   <button
                     onClick={handleExpandSearchPanel}
-                    className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer"
+                    className="p-1.5 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer"
                     title="展开面板"
                   >
                     <Search size={16} />
@@ -640,19 +704,19 @@ export default function SourcesPanel() {
                 ) : (
                   <button
                     onClick={handleCollapseSearchPanel}
-                    className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer"
+                    className="p-1.5 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer"
                     title="收起面板"
                   >
                     <ArrowLeft size={16} />
                   </button>
                 )}
-                <span className="text-sm font-medium text-text-primary">
+                <span className="text-sm font-medium text-rd-ink">
                   {isSearching ? '搜索中...' : `搜索结果 (${searchResults.length})`}
                 </span>
               </div>
               <button
                 onClick={handleCloseSearchPanel}
-                className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer"
                 title="关闭搜索"
               >
                 <X size={16} />
@@ -664,18 +728,18 @@ export default function SourcesPanel() {
               <div className="max-h-96 overflow-y-auto">
                 {isSearching ? (
                   <div className="flex flex-col items-center justify-center py-8">
-                    <Loader2 size={24} className="animate-spin text-accent mb-3" />
-                    <span className="text-sm text-text-muted">AI 正在搜索和分析...</span>
+                    <Loader2 size={24} className="animate-spin text-rd-blue mb-3" />
+                    <span className="text-sm text-rd-muted">AI 正在搜索和分析...</span>
                     {searchProgress && (
-                      <span className="text-xs text-accent mt-1">{searchProgress}</span>
+                      <span className="text-xs text-rd-blue mt-1">{searchProgress}</span>
                     )}
                   </div>
                 ) : (
                   <div className="p-3">
                     {/* Search summary */}
                     {searchSummary && (
-                      <div className="mb-3 p-3 rounded-lg bg-accent/5 border border-accent/20">
-                        <p className="text-xs text-text-secondary leading-relaxed">{searchSummary}</p>
+                      <div className="mb-3 p-3 rounded-lg bg-rd-blue/5 border border-rd-blue/20">
+                        <p className="text-xs text-rd-ink-2 leading-relaxed">{searchSummary}</p>
                       </div>
                     )}
 
@@ -684,11 +748,11 @@ export default function SourcesPanel() {
                       <div className="flex items-center justify-between mb-2 px-1">
                         <button
                           onClick={handleSelectAllSearchResults}
-                          className="text-xs text-accent hover:text-accent-light cursor-pointer"
+                          className="text-xs text-rd-blue hover:text-rd-blue-light cursor-pointer"
                         >
                           {selectedResults.size === searchResults.length ? '取消全选' : '全选'}
                         </button>
-                        <span className="text-xs text-text-muted">
+                        <span className="text-xs text-rd-muted">
                           已选择 {selectedResults.size} 项
                         </span>
                       </div>
@@ -705,8 +769,8 @@ export default function SourcesPanel() {
                           className={cn(
                             'flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all border',
                             selectedResults.has(i)
-                              ? 'bg-accent/5 border-accent/20'
-                              : 'hover:bg-bg-hover border-transparent'
+                              ? 'bg-rd-blue/5 border-rd-blue/20'
+                              : 'hover:bg-rd-hover border-transparent'
                           )}
                           onClick={() => handleToggleResult(i)}
                         >
@@ -714,20 +778,20 @@ export default function SourcesPanel() {
                             className={cn(
                               'w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all',
                               selectedResults.has(i)
-                                ? 'bg-accent border-accent'
-                                : 'border-border-light'
+                                ? 'bg-rd-blue border-rd-blue'
+                                : 'border-rd-line'
                             )}
                           >
                             {selectedResults.has(i) && <Check size={10} className="text-white" />}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-text-primary truncate">{result.title}</p>
+                            <p className="text-sm font-medium text-rd-ink truncate">{result.title}</p>
                           </div>
                           <a
                             href={result.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs text-accent hover:text-accent-light flex-shrink-0"
+                            className="text-xs text-rd-blue hover:text-rd-blue-light flex-shrink-0"
                             onClick={(e) => e.stopPropagation()}
                           >
                             访问
@@ -738,7 +802,7 @@ export default function SourcesPanel() {
 
                     {/* Empty state */}
                     {searchResults.length === 0 && !isSearching && (
-                      <div className="flex flex-col items-center justify-center py-6 text-text-muted">
+                      <div className="flex flex-col items-center justify-center py-6 text-rd-muted">
                         <p className="text-sm">{searchSummary || '未找到相关结果'}</p>
                       </div>
                     )}
@@ -749,7 +813,7 @@ export default function SourcesPanel() {
 
             {/* Footer with import button */}
             {!isSearchPanelCollapsed && !isSearching && selectedResults.size > 0 && (
-              <div className="border-t border-border p-3 bg-bg-secondary/50">
+              <div className="border-t border-rd-line p-3 bg-rd-sheet/50">
                 <Button
                   size="sm"
                   className="w-full text-sm"
@@ -772,9 +836,9 @@ export default function SourcesPanel() {
         )}
 
         <div className="relative">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
+          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-rd-muted" />
           <input type="text" placeholder="搜索已有来源..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-7 pl-8 pr-3 rounded-md bg-bg-tertiary border border-border text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none" />
+            className="w-full h-7 pl-8 pr-3 rounded-md bg-rd-canvas border border-rd-line text-xs text-rd-ink placeholder:text-rd-muted focus:border-rd-blue focus:outline-none" />
         </div>
         {notebook.sources.length > 0 && (
           <div className="flex items-center justify-end gap-2">
@@ -782,20 +846,20 @@ export default function SourcesPanel() {
               <button
                 onClick={handleReimportSelected}
                 disabled={reimporting}
-                className="flex items-center gap-1 text-xs text-accent hover:text-accent-light transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex items-center gap-1 text-xs text-rd-blue hover:text-rd-blue-light transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {reimporting ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
                 {reimporting ? '导入中...' : `导入选中 (${selectedUnvectorizedCount})`}
               </button>
             )}
             {failedCount > 0 && (
-              <button onClick={handleDeleteFailed} disabled={deleteFailedLoading} className="flex items-center gap-1 text-xs text-warning hover:text-warning/80 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+              <button onClick={handleDeleteFailed} disabled={deleteFailedLoading} className="flex items-center gap-1 text-xs text-rd-warning hover:text-rd-warning/80 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                 {deleteFailedLoading ? <Loader2 size={11} className="animate-spin" /> : <AlertCircle size={11} />}
                 {deleteFailedLoading ? '清除中...' : `清除失效 (${failedCount})`}
               </button>
             )}
             {(selectedVectorizedCount > 0 || selectedUnvectorizedCount > 0) && (
-              <button onClick={handleBatchDelete} disabled={batchDeleting} className="flex items-center gap-1 text-xs text-error hover:text-error/80 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+              <button onClick={handleBatchDelete} disabled={batchDeleting} className="flex items-center gap-1 text-xs text-rd-danger hover:text-rd-danger/80 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                 {batchDeleting ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
                 {batchDeleting ? '删除中...' : `删除选中 (${selectedVectorizedCount + selectedUnvectorizedCount})`}
               </button>
@@ -807,7 +871,7 @@ export default function SourcesPanel() {
         {reimportResult && (
           <div className={cn(
             'px-3 py-2 text-xs',
-            reimportResult.count > 0 ? 'bg-success/5 text-success' : 'bg-warning/5 text-warning'
+            reimportResult.count > 0 ? 'bg-rd-success-soft text-rd-success' : 'bg-rd-warning-soft text-rd-warning'
           )}>
             {reimportResult.message}
           </div>
@@ -815,7 +879,7 @@ export default function SourcesPanel() {
 
         {/* Delete error notification */}
         {deleteError && (
-          <div className="px-3 py-2 text-xs bg-error/5 text-error">
+          <div className="px-3 py-2 text-xs bg-rd-danger-soft text-rd-danger">
             {deleteError}
           </div>
         )}
@@ -823,15 +887,15 @@ export default function SourcesPanel() {
 
       {/* Audio transcription complete notification */}
       {showAudioNotification && (
-        <div className="px-3 py-2 border-b border-accent/30 bg-accent/5 flex-shrink-0">
+        <div className="px-3 py-2 border-b border-rd-blue/30 bg-rd-blue/5 flex-shrink-0">
           <button
             onClick={() => handleViewSource(pendingReadyAudios[0])}
             className="flex items-center gap-2 w-full text-left cursor-pointer group"
           >
-            <div className="w-5 h-5 rounded-full bg-accent/20 flex items-center justify-center flex-shrink-0">
-              <Music size={11} className="text-accent" />
+            <div className="w-5 h-5 rounded-full bg-rd-blue/20 flex items-center justify-center flex-shrink-0">
+              <Music size={11} className="text-rd-blue" />
             </div>
-            <span className="text-xs text-accent group-hover:text-accent-light">
+            <span className="text-xs text-rd-blue group-hover:text-rd-blue-light">
               {pendingReadyAudios.length === 1
                 ? `音频「${pendingReadyAudios[0].name}」转写完成，点击查看并确认导入`
                 : `${pendingReadyAudios.length} 个音频转写完成，点击查看并确认导入`}
@@ -846,21 +910,21 @@ export default function SourcesPanel() {
           {/* 已入库资料 */}
           {filteredSources.filter(s => s.vectorized).length > 0 && (
             <div className="mb-2">
-              <div className="px-3 py-1.5 flex items-center justify-between hover:bg-bg-hover">
+              <div className="px-3 py-1.5 flex items-center justify-between hover:bg-rd-hover">
                 <button
                   onClick={() => setExpandedVectorized(!expandedVectorized)}
                   className="flex items-center gap-1.5 cursor-pointer"
                 >
-                  <ChevronDown size={12} className={cn('text-text-muted transition-transform', !expandedVectorized && '-rotate-90')} />
-                  <div className="w-1.5 h-1.5 rounded-full bg-success" />
-                  <span className="text-[10px] font-medium text-text-muted uppercase tracking-wider">已入库</span>
-                  <span className="text-[10px] text-text-muted">({filteredSources.filter(s => s.vectorized).length})</span>
+                  <ChevronDown size={12} className={cn('text-rd-muted transition-transform', !expandedVectorized && '-rotate-90')} />
+                  <div className="w-1.5 h-1.5 rounded-full bg-rd-success" />
+                  <span className="text-[10px] font-medium text-rd-muted uppercase tracking-wider">已入库</span>
+                  <span className="text-[10px] text-rd-muted">({filteredSources.filter(s => s.vectorized).length})</span>
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); handleSelectAllVectorized(); }}
-                  className="flex items-center gap-1 text-[10px] text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+                  className="flex items-center gap-1 text-[10px] text-rd-muted hover:text-rd-ink transition-colors cursor-pointer"
                 >
-                  {selectedVectorizedCount === vectorizedSources.length ? <SquareCheck size={12} className="text-accent" /> : <Square size={12} />}
+                  {selectedVectorizedCount === vectorizedSources.length ? <SquareCheck size={12} className="text-rd-blue" /> : <Square size={12} />}
                   {selectedVectorizedCount === vectorizedSources.length ? '取消' : '全选'}
                 </button>
               </div>
@@ -870,12 +934,13 @@ export default function SourcesPanel() {
                 const isError = source.status === 'error';
                 const isConfirmingAudio = source.type === 'audio' && source.previewId && confirmedPreviewIds.has(source.previewId);
                 return (
-                  <motion.div key={source.id} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }}
+                  <motion.div key={source.id} data-evidence-source={source.id} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }}
                     className={cn(
-                      'group relative flex items-start gap-2.5 px-3 py-2.5 mx-1.5 rounded-lg hover:bg-bg-hover border transition-all',
-                      isError ? 'border-error/30 bg-error/5' :
-                      isConfirmingAudio ? 'border-accent/20 bg-accent/5' :
-                      'border-transparent'
+                      'group relative flex items-start gap-2.5 px-3 py-2.5 mx-1.5 rounded-lg border transition-colors duration-150',
+                      activeSourceId === source.id ? 'bg-rd-blue-soft border-rd-blue/30' :
+                      isError ? 'border-rd-danger/30 bg-rd-danger-soft/50' :
+                      isConfirmingAudio ? 'border-rd-blue/20 bg-rd-blue-soft/40' :
+                      'border-transparent hover:bg-rd-sheet/70'
                     )}>
 
                     {/* Checkbox - 已入库的资料可以被选中 */}
@@ -888,8 +953,8 @@ export default function SourcesPanel() {
                       className={cn(
                         'mt-0.5 w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all',
                         (isError || isConfirmingAudio)
-                          ? 'border-border-light opacity-40 cursor-default'
-                          : cn('cursor-pointer', source.selected ? 'bg-accent border-accent' : 'border-border-light hover:border-accent/50')
+                          ? 'border-rd-line opacity-40 cursor-default'
+                          : cn('cursor-pointer', source.selected ? 'bg-rd-blue border-rd-blue' : 'border-rd-line hover:border-rd-blue/50')
                       )}
                     >
                       {source.selected && !isError && !isConfirmingAudio && <Check size={10} className="text-white" />}
@@ -898,46 +963,53 @@ export default function SourcesPanel() {
                     {/* Main content */}
                     <div className={cn('flex-1 min-w-0', (isLoading || isError || isConfirmingAudio) ? 'cursor-default' : 'cursor-pointer')} onClick={() => { if (!isLoading && !isError && !isConfirmingAudio) handleViewSource(source); }}>
                       <div className="flex items-center gap-1.5">
-                        <div className={cn('p-1 rounded', isError ? 'bg-error/10 text-error' : '', !isError && source.type === 'file' && 'bg-blue-500/10 text-blue-400', !isError && source.type === 'url' && 'bg-teal/10 text-teal', !isError && source.type === 'audio' && 'bg-purple-500/10 text-purple-400', !isError && source.type === 'search' && 'bg-orange-500/10 text-orange-400', !isError && source.type === 'youdao' && 'bg-green-500/10 text-green-400')}>
+                        <div className={cn('p-1 rounded', isError ? 'bg-rd-danger-soft text-rd-danger' : '', !isError && source.type === 'file' && 'bg-blue-500/10 text-blue-400', !isError && source.type === 'url' && 'bg-rd-teal-soft text-rd-teal', !isError && source.type === 'audio' && 'bg-purple-500/10 text-purple-400', !isError && source.type === 'search' && 'bg-orange-500/10 text-orange-400', !isError && source.type === 'youdao' && 'bg-green-500/10 text-green-400')}>
                           {(isLoading || isConfirmingAudio) ? <Loader2 size={12} className="animate-spin" /> : isError ? <AlertCircle size={12} /> : <Icon size={12} />}
                         </div>
                         {editingId === source.id ? (
                           <input autoFocus value={editName} onChange={(e) => setEditName(e.target.value)} onBlur={handleFinishRename}
-                            onKeyDown={(e) => e.key === 'Enter' && handleFinishRename()} className="flex-1 bg-transparent text-xs outline-none border-b border-accent" onClick={(e) => e.stopPropagation()} />
+                            onKeyDown={(e) => e.key === 'Enter' && handleFinishRename()} className="flex-1 bg-transparent text-xs outline-none border-b border-rd-blue" onClick={(e) => e.stopPropagation()} />
                         ) : (
-                          <p className={cn('text-xs font-medium truncate', isError ? 'text-error' : 'text-text-primary')}>{source.name}</p>
+                          <p className={cn('text-xs font-medium truncate', isError ? 'text-rd-danger' : 'text-rd-ink')}>{source.name}</p>
                         )}
+                        <span
+                          className={cn(
+                            'w-1.5 h-1.5 rounded-full flex-shrink-0',
+                            isLoading || isConfirmingAudio ? 'bg-rd-blue' : isError ? 'bg-rd-danger' : 'bg-rd-success',
+                          )}
+                          title={isLoading || isConfirmingAudio ? '解析中' : isError ? '解析失败' : '已解析'}
+                        />
                       </div>
                       <div className="flex items-center gap-2 mt-0.5 ml-5">
-                        {(isLoading || isConfirmingAudio) && <span className="text-[10px] text-accent animate-pulse">导入中...</span>}
+                        {(isLoading || isConfirmingAudio) && <span className="text-[10px] text-rd-blue animate-pulse">导入中...</span>}
                         {isError && (
-                          <span className="text-[10px] text-error cursor-help" title={source.errorMessage || '导入失败'}>
+                          <span className="text-[10px] text-rd-danger cursor-help" title={source.errorMessage || '导入失败'}>
                             {source.errorMessage || '导入失败'}
                           </span>
                         )}
-                        {!isLoading && !isError && !isConfirmingAudio && source.size !== undefined && <span className="text-[10px] text-text-muted">{formatFileSize(source.size)}</span>}
-                        <span className="text-[10px] text-success">✓ 已入库</span>
+                        {!isLoading && !isError && !isConfirmingAudio && source.size !== undefined && <span className="text-[10px] text-rd-muted">{formatFileSize(source.size)}</span>}
+                        <span className="text-[10px] text-rd-success">✓ 已入库</span>
                       </div>
                     </div>
 
                     {/* Actions */}
                     {(isLoading || isConfirmingAudio) ? (
                       <button onClick={(e) => { e.stopPropagation(); removeSource(currentNotebookId, source.id); }}
-                        className="p-1 rounded text-error hover:bg-error/10 transition-all cursor-pointer" title="中止导入">
+                        className="p-1 rounded text-rd-danger hover:bg-rd-danger-soft transition-all cursor-pointer" title="中止导入">
                         <X size={13} />
                       </button>
                     ) : (
                       <button onClick={(e) => { e.stopPropagation(); setContextMenuId(contextMenuId === source.id ? null : source.id); }}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-bg-active transition-all cursor-pointer">
+                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-rd-hover transition-all cursor-pointer">
                         <MoreHorizontal size={13} />
                       </button>
                     )}
                     {contextMenuId === source.id && (
                       <>
                         <div className="fixed inset-0 z-40" onClick={() => setContextMenuId(null)} />
-                        <div className="absolute right-0 top-full mt-1 w-32 bg-bg-card border border-border-light rounded-lg shadow-xl z-50 py-1">
-                          {!isError && !isLoading && !isConfirmingAudio && <button onClick={(e) => { e.stopPropagation(); handleStartRename(source.id, source.name); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-text-secondary hover:bg-bg-hover cursor-pointer"><Edit3 size={11} /> 重命名</button>}
-                          <button onClick={(e) => { e.stopPropagation(); removeSource(currentNotebookId, source.id); setContextMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-error hover:bg-error/5 cursor-pointer"><Trash2 size={11} /> 删除</button>
+                        <div className="absolute right-0 top-full mt-1 w-32 bg-rd-sheet border border-rd-line rounded-lg shadow-xl z-50 py-1">
+                          {!isError && !isLoading && !isConfirmingAudio && <button onClick={(e) => { e.stopPropagation(); handleStartRename(source.id, source.name); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rd-ink-2 hover:bg-rd-hover cursor-pointer"><Edit3 size={11} /> 重命名</button>}
+                          <button onClick={(e) => { e.stopPropagation(); removeSource(currentNotebookId, source.id); setContextMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rd-danger hover:bg-rd-danger-soft cursor-pointer"><Trash2 size={11} /> 删除</button>
                         </div>
                       </>
                     )}
@@ -950,21 +1022,21 @@ export default function SourcesPanel() {
           {/* 未入库资料 */}
           {filteredSources.filter(s => !s.vectorized).length > 0 && (
             <div className="mt-2">
-              <div className="px-3 py-1.5 flex items-center justify-between hover:bg-bg-hover">
+              <div className="px-3 py-1.5 flex items-center justify-between hover:bg-rd-hover">
                 <button
                   onClick={() => setExpandedUnvectorized(!expandedUnvectorized)}
                   className="flex items-center gap-1.5 cursor-pointer"
                 >
-                  <ChevronDown size={12} className={cn('text-text-muted transition-transform', !expandedUnvectorized && '-rotate-90')} />
-                  <div className="w-1.5 h-1.5 rounded-full bg-warning" />
-                  <span className="text-[10px] font-medium text-text-muted uppercase tracking-wider">未入库</span>
-                  <span className="text-[10px] text-text-muted">({filteredSources.filter(s => !s.vectorized).length})</span>
+                  <ChevronDown size={12} className={cn('text-rd-muted transition-transform', !expandedUnvectorized && '-rotate-90')} />
+                  <div className="w-1.5 h-1.5 rounded-full bg-rd-warning" />
+                  <span className="text-[10px] font-medium text-rd-muted uppercase tracking-wider">未入库</span>
+                  <span className="text-[10px] text-rd-muted">({filteredSources.filter(s => !s.vectorized).length})</span>
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); handleSelectAllUnvectorized(); }}
-                  className="flex items-center gap-1 text-[10px] text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+                  className="flex items-center gap-1 text-[10px] text-rd-muted hover:text-rd-ink transition-colors cursor-pointer"
                 >
-                  {selectedUnvectorizedCount === unvectorizedSources.length ? <SquareCheck size={12} className="text-accent" /> : <Square size={12} />}
+                  {selectedUnvectorizedCount === unvectorizedSources.length ? <SquareCheck size={12} className="text-rd-blue" /> : <Square size={12} />}
                   {selectedUnvectorizedCount === unvectorizedSources.length ? '取消' : '全选'}
                 </button>
               </div>
@@ -974,12 +1046,13 @@ export default function SourcesPanel() {
                 const isError = source.status === 'error';
                 const isConfirmingAudio = source.type === 'audio' && source.previewId && confirmedPreviewIds.has(source.previewId);
                 return (
-                  <motion.div key={source.id} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }}
+                  <motion.div key={source.id} data-evidence-source={source.id} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }}
                     className={cn(
-                      'group relative flex items-start gap-2.5 px-3 py-2.5 mx-1.5 rounded-lg hover:bg-bg-hover border transition-all',
-                      isError ? 'border-error/30 bg-error/5' :
-                      isConfirmingAudio ? 'border-accent/20 bg-accent/5' :
-                      'border-transparent'
+                      'group relative flex items-start gap-2.5 px-3 py-2.5 mx-1.5 rounded-lg border transition-colors duration-150',
+                      activeSourceId === source.id ? 'bg-rd-blue-soft border-rd-blue/30' :
+                      isError ? 'border-rd-danger/30 bg-rd-danger-soft/50' :
+                      isConfirmingAudio ? 'border-rd-blue/20 bg-rd-blue-soft/40' :
+                      'border-transparent hover:bg-rd-sheet/70'
                     )}>
 
                     {/* 未入库的资料也可以选中 */}
@@ -992,49 +1065,56 @@ export default function SourcesPanel() {
                       className={cn(
                         'mt-0.5 w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all',
                         (isError || isConfirmingAudio)
-                          ? 'border-border-light opacity-40 cursor-default'
-                          : cn('cursor-pointer', source.selected ? 'bg-accent border-accent' : 'border-border-light hover:border-accent/50')
+                          ? 'border-rd-line opacity-40 cursor-default'
+                          : cn('cursor-pointer', source.selected ? 'bg-rd-blue border-rd-blue' : 'border-rd-line hover:border-rd-blue/50')
                       )}
                     >
                       {source.selected && !isError && !isConfirmingAudio && <Check size={10} className="text-white" />}
-                      {isLoading && <Loader2 size={10} className="animate-spin text-accent" />}
+                      {isLoading && <Loader2 size={10} className="animate-spin text-rd-blue" />}
                     </div>
 
                     {/* Main content */}
                     <div className={cn('flex-1 min-w-0', (isLoading || isError || isConfirmingAudio) ? 'cursor-default' : 'cursor-pointer')} onClick={() => { if (!isLoading && !isError && !isConfirmingAudio) handleViewSource(source); }}>
                       <div className="flex items-center gap-1.5">
-                        <div className={cn('p-1 rounded', isError ? 'bg-error/10 text-error' : '', !isError && source.type === 'file' && 'bg-blue-500/10 text-blue-400', !isError && source.type === 'url' && 'bg-teal/10 text-teal', !isError && source.type === 'audio' && 'bg-purple-500/10 text-purple-400', !isError && source.type === 'search' && 'bg-orange-500/10 text-orange-400', !isError && source.type === 'youdao' && 'bg-green-500/10 text-green-400')}>
+                        <div className={cn('p-1 rounded', isError ? 'bg-rd-danger-soft text-rd-danger' : '', !isError && source.type === 'file' && 'bg-blue-500/10 text-blue-400', !isError && source.type === 'url' && 'bg-rd-teal-soft text-rd-teal', !isError && source.type === 'audio' && 'bg-purple-500/10 text-purple-400', !isError && source.type === 'search' && 'bg-orange-500/10 text-orange-400', !isError && source.type === 'youdao' && 'bg-green-500/10 text-green-400')}>
                           {(isLoading || isConfirmingAudio) ? <Loader2 size={12} className="animate-spin" /> : isError ? <AlertCircle size={12} /> : <Icon size={12} />}
                         </div>
                         {editingId === source.id ? (
                           <input autoFocus value={editName} onChange={(e) => setEditName(e.target.value)} onBlur={handleFinishRename}
-                            onKeyDown={(e) => e.key === 'Enter' && handleFinishRename()} className="flex-1 bg-transparent text-xs outline-none border-b border-accent" onClick={(e) => e.stopPropagation()} />
+                            onKeyDown={(e) => e.key === 'Enter' && handleFinishRename()} className="flex-1 bg-transparent text-xs outline-none border-b border-rd-blue" onClick={(e) => e.stopPropagation()} />
                         ) : (
-                          <p className={cn('text-xs font-medium truncate', isError ? 'text-error' : 'text-text-primary')}>{source.name}</p>
+                          <p className={cn('text-xs font-medium truncate', isError ? 'text-rd-danger' : 'text-rd-ink')}>{source.name}</p>
                         )}
+                        <span
+                          className={cn(
+                            'w-1.5 h-1.5 rounded-full flex-shrink-0',
+                            isLoading || isConfirmingAudio ? 'bg-rd-blue' : isError ? 'bg-rd-danger' : 'bg-rd-success',
+                          )}
+                          title={isLoading || isConfirmingAudio ? '解析中' : isError ? '解析失败' : '已解析'}
+                        />
                       </div>
                       <div className="flex items-center gap-2 mt-0.5 ml-5">
-                        {(isLoading || isConfirmingAudio) && <span className="text-[10px] text-accent animate-pulse">导入中...</span>}
+                        {(isLoading || isConfirmingAudio) && <span className="text-[10px] text-rd-blue animate-pulse">导入中...</span>}
                         {isError && (
-                          <span className="text-[10px] text-error cursor-help" title={source.errorMessage || '导入失败'}>
+                          <span className="text-[10px] text-rd-danger cursor-help" title={source.errorMessage || '导入失败'}>
                             {source.errorMessage || '导入失败'}
                           </span>
                         )}
-                        {!isLoading && !isError && !isConfirmingAudio && source.size !== undefined && <span className="text-[10px] text-text-muted">{formatFileSize(source.size)}</span>}
-                        {!isLoading && !isError && <span className="text-[10px] text-warning">待入库</span>}
+                        {!isLoading && !isError && !isConfirmingAudio && source.size !== undefined && <span className="text-[10px] text-rd-muted">{formatFileSize(source.size)}</span>}
+                        {!isLoading && !isError && <span className="text-[10px] text-rd-warning">待入库</span>}
                       </div>
                     </div>
 
                     {/* Actions */}
                     {(isLoading || isConfirmingAudio) ? (
                       <button onClick={(e) => { e.stopPropagation(); removeSource(currentNotebookId, source.id); }}
-                        className="p-1 rounded text-error hover:bg-error/10 transition-all cursor-pointer" title="中止导入">
+                        className="p-1 rounded text-rd-danger hover:bg-rd-danger-soft transition-all cursor-pointer" title="中止导入">
                         <X size={13} />
                       </button>
                     ) : (
                       <div className="flex items-center gap-1">
                         <button onClick={(e) => { e.stopPropagation(); setContextMenuId(contextMenuId === source.id ? null : source.id); }}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-bg-active transition-all cursor-pointer">
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-rd-hover transition-all cursor-pointer">
                           <MoreHorizontal size={13} />
                         </button>
                       </div>
@@ -1042,9 +1122,9 @@ export default function SourcesPanel() {
                     {contextMenuId === source.id && (
                       <>
                         <div className="fixed inset-0 z-40" onClick={() => setContextMenuId(null)} />
-                        <div className="absolute right-0 top-full mt-1 w-32 bg-bg-card border border-border-light rounded-lg shadow-xl z-50 py-1">
-                          {!isError && !isLoading && <button onClick={(e) => { e.stopPropagation(); handleStartRename(source.id, source.name); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-text-secondary hover:bg-bg-hover cursor-pointer"><Edit3 size={11} /> 重命名</button>}
-                          <button onClick={(e) => { e.stopPropagation(); removeSource(currentNotebookId, source.id); setContextMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-error hover:bg-error/5 cursor-pointer"><Trash2 size={11} /> 删除</button>
+                        <div className="absolute right-0 top-full mt-1 w-32 bg-rd-sheet border border-rd-line rounded-lg shadow-xl z-50 py-1">
+                          {!isError && !isLoading && <button onClick={(e) => { e.stopPropagation(); handleStartRename(source.id, source.name); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rd-ink-2 hover:bg-rd-hover cursor-pointer"><Edit3 size={11} /> 重命名</button>}
+                          <button onClick={(e) => { e.stopPropagation(); removeSource(currentNotebookId, source.id); setContextMenuId(null); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-rd-danger hover:bg-rd-danger-soft cursor-pointer"><Trash2 size={11} /> 删除</button>
                         </div>
                       </>
                     )}
@@ -1056,14 +1136,26 @@ export default function SourcesPanel() {
 
           {/* Empty state */}
           {filteredSources.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-12 text-text-muted">
-              <Upload size={32} className="mb-3 opacity-30" />
-              <p className="text-xs">暂无资料来源</p>
-              <button onClick={() => setShowImportModal(true)} className="mt-2 text-xs text-accent hover:text-accent-light cursor-pointer">导入资料</button>
+            <div className="flex flex-col items-center justify-center py-12 px-6 text-center text-rd-muted">
+              <Upload size={30} className="mb-3 opacity-40" />
+              <p className="text-xs font-medium text-rd-ink-2">
+                {searchQuery || sourceFilter !== 'all' ? '没有匹配的来源' : '这个笔记本还没有资料'}
+              </p>
+              <p className="text-[11px] mt-1 leading-relaxed">
+                {searchQuery || sourceFilter !== 'all' ? '试试清除搜索或切换类型筛选。' : '从本地、有道云笔记或网页添加第一个来源，然后开始对话。'}
+              </p>
+              <button onClick={() => setShowImportModal(true)} className="mt-3 text-xs text-rd-blue hover:underline cursor-pointer">添加资料</button>
             </div>
           )}
         </motion.div>
       </div>
+
+      <button
+        onClick={() => setShowImportModal(true)}
+        className="m-2 h-[34px] flex-none border border-dashed border-rd-line-strong rounded-[9px] text-rd-ink-2 text-[11.5px] flex items-center justify-center gap-1.5 hover:border-rd-blue hover:text-rd-blue hover:bg-rd-blue-soft transition-colors cursor-pointer"
+      >
+        <Plus size={14} /> 添加资料
+      </button>
 
       {/* Import Modal */}
       <Modal open={showImportModal} onClose={() => setShowImportModal(false)} title="导入资料" size="md">
@@ -1221,33 +1313,33 @@ function ImportModalContent({ onFileImport, onAudioImport, onUrlImport, onYoudao
 
   return (
     <div>
-      <div className="flex gap-1 mb-5 bg-bg-tertiary rounded-lg p-1">
-        <button onClick={() => setTab('youdao')} className={cn('flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-medium transition-all cursor-pointer', tab === 'youdao' ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary')}>
+      <div className="flex gap-1 mb-5 bg-rd-canvas rounded-lg p-1">
+        <button onClick={() => setTab('youdao')} className={cn('flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-medium transition-all cursor-pointer', tab === 'youdao' ? 'bg-rd-blue text-white' : 'text-rd-muted hover:text-rd-ink')}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
             <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
           </svg>
           有道云
         </button>
-        <button onClick={() => setTab('file')} className={cn('flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-medium transition-all cursor-pointer', tab === 'file' ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary')}><Upload size={13} /> 文件上传</button>
-        <button onClick={() => setTab('url')} className={cn('flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-medium transition-all cursor-pointer', tab === 'url' ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary')}><Link size={13} /> 网址导入</button>
+        <button onClick={() => setTab('file')} className={cn('flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-medium transition-all cursor-pointer', tab === 'file' ? 'bg-rd-blue text-white' : 'text-rd-muted hover:text-rd-ink')}><Upload size={13} /> 文件上传</button>
+        <button onClick={() => setTab('url')} className={cn('flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-medium transition-all cursor-pointer', tab === 'url' ? 'bg-rd-blue text-white' : 'text-rd-muted hover:text-rd-ink')}><Link size={13} /> 网址导入</button>
       </div>
 
       {tab === 'youdao' && (
         <div className="space-y-4">
-          <div className="border-2 border-dashed border-border-light rounded-xl p-8 text-center hover:border-accent/40 transition-colors">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="mx-auto mb-3 text-text-muted">
+          <div className="border-2 border-dashed border-rd-line rounded-xl p-8 text-center hover:border-rd-blue/40 transition-colors">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="mx-auto mb-3 text-rd-muted">
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
               <path d="M8 7h8M8 11h6" />
             </svg>
-            <p className="text-sm text-text-secondary mb-1">导入有道云笔记</p>
-            <p className="text-xs text-text-muted">支持批量导入有道云笔记到当前笔记本</p>
+            <p className="text-sm text-rd-ink-2 mb-1">导入有道云笔记</p>
+            <p className="text-xs text-rd-muted">支持批量导入有道云笔记到当前笔记本</p>
             <div className="mt-4 space-y-2">
               <Button size="sm" className="w-full" onClick={() => setShowYoudaoPanel(true)}>
                 浏览有道云笔记
               </Button>
-              <p className="text-xs text-text-muted">
+              <p className="text-xs text-rd-muted">
                 请先在设置中绑定有道云账号
               </p>
             </div>
@@ -1259,22 +1351,22 @@ function ImportModalContent({ onFileImport, onAudioImport, onUrlImport, onYoudao
         <div
           className={cn(
             'border-2 border-dashed rounded-xl p-8 text-center transition-colors',
-            isDragging ? 'border-accent bg-accent/10' : 'border-border-light hover:border-accent/40'
+            isDragging ? 'border-rd-blue bg-rd-blue/10' : 'border-rd-line hover:border-rd-blue/40'
           )}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
         >
-          <Upload size={32} className={cn('mx-auto mb-3', isDragging ? 'text-accent' : 'text-text-muted')} />
-          <p className="text-sm text-text-secondary mb-1">
+          <Upload size={32} className={cn('mx-auto mb-3', isDragging ? 'text-rd-blue' : 'text-rd-muted')} />
+          <p className="text-sm text-rd-ink-2 mb-1">
             {isDragging ? '松开鼠标上传文件' : '拖拽文件到此处，或点击选择'}
           </p>
-          <p className="text-xs text-text-muted">支持 PDF, DOCX, TXT, MD, HTML</p>
-          <p className="text-xs text-text-muted mt-1">音频支持 MP3, WAV（支持多选）</p>
+          <p className="text-xs text-rd-muted">支持 PDF, DOCX, TXT, MD, HTML</p>
+          <p className="text-xs text-rd-muted mt-1">音频支持 MP3, WAV（支持多选）</p>
           {uploading ? (
             <div className="mt-4 flex flex-col items-center justify-center gap-2">
-              <Loader2 size={16} className="animate-spin text-accent" />
-              <span className="text-sm text-text-muted">
+              <Loader2 size={16} className="animate-spin text-rd-blue" />
+              <span className="text-sm text-rd-muted">
                 {uploadProgress ? `上传中 (${uploadProgress.current}/${uploadProgress.total})...` : '上传中...'}
               </span>
             </div>
@@ -1290,7 +1382,7 @@ function ImportModalContent({ onFileImport, onAudioImport, onUrlImport, onYoudao
       {tab === 'url' && (
         <div className="space-y-4">
           <Input label="网页地址" placeholder="https://example.com/article" icon={<Link size={16} />} value={urlValue} onChange={(e) => setUrlValue(e.target.value)} onKeyDown={(e: React.KeyboardEvent) => e.key === 'Enter' && handleUrlImport()} />
-          <p className="text-xs text-text-muted">系统将自动抓取网页正文内容并转为 Markdown 格式</p>
+          <p className="text-xs text-rd-muted">系统将自动抓取网页正文内容并转为 Markdown 格式</p>
           <Button onClick={handleUrlImport} className="w-full" disabled={!urlValue.trim()}>导入</Button>
         </div>
       )}
