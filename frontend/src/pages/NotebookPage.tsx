@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Edit3, BookOpen } from 'lucide-react';
 import { useNotebookStore } from '../stores/useNotebookStore';
 import { getErrorMessage } from '../utils/error';
 import SourcesPanel from '../components/notebook/SourcesPanel';
@@ -113,48 +112,22 @@ export default function NotebookPage() {
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="rd h-full flex flex-col bg-rd-canvas text-rd-ink">
-      {/* Notebook title bar */}
-      <div className="h-10 w-fit max-w-full flex items-center gap-2 px-3 bg-transparent flex-shrink-0">
-        <button
-          onClick={() => navigate('/')}
-          className="p-1.5 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer"
-          aria-label="返回首页"
-        >
-          <ArrowLeft size={16} />
-        </button>
-        {editingName ? (
-          <input
-            autoFocus
-            value={notebookName}
-            onChange={(e) => setNotebookName(e.target.value)}
-            onBlur={handleFinishRename}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleFinishRename();
-              if (e.key === 'Escape') { setNotebookName(notebook.name); setEditingName(false); }
-            }}
-            className="text-[13px] font-semibold text-rd-ink bg-transparent outline-none border-b border-rd-blue px-1 py-0.5"
-          />
-        ) : (
-          <button
-            onClick={() => setEditingName(true)}
-            className="group flex items-center gap-1.5 text-[13px] font-semibold text-rd-ink hover:text-rd-blue transition-colors cursor-pointer"
-          >
-            {notebook.name}
-            <Edit3 size={12} className="opacity-0 group-hover:opacity-100 text-rd-muted transition-opacity" />
-          </button>
-        )}
-        <span className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full bg-rd-blue-soft text-rd-blue text-[11px]">
-          <BookOpen size={11} /> {notebook.sources.length} 个来源
-        </span>
-      </div>
-
       {/* Three columns: 2.5 : 5 : 2.5（可拖拽，默认 25% / 50% / 25%），12px 栏间距 */}
       <div className="flex-1 min-h-0 overflow-hidden bg-rd-canvas p-3 flex gap-3">
         <ResizablePanel defaultWidth={25} minWidth={15} maxWidth={40} gapPx={12} direction="right" className="rounded-[16px] border border-rd-line overflow-hidden">
           <SourcesPanel />
         </ResizablePanel>
         <div className="flex-1 min-w-0 overflow-hidden rounded-[16px] border border-rd-line bg-rd-sheet">
-          <ChatPanel />
+          <ChatPanel
+            notebookName={notebook.name}
+            notebookNameInput={notebookName}
+            setNotebookNameInput={setNotebookName}
+            editingName={editingName}
+            setEditingName={setEditingName}
+            onFinishRename={handleFinishRename}
+            sourcesCount={notebook.sources.length}
+            onBackHome={() => navigate('/')}
+          />
         </div>
         <ResizablePanel defaultWidth={25} minWidth={15} maxWidth={40} gapPx={12} direction="left" className="rounded-[16px] border border-rd-line overflow-hidden">
           <NotesPanel />

@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, MessageSquare, Trash2, Loader2,
   ChevronDown, Sparkles, Edit3, X, Copy, Check,
-  Bot, Settings, BookOpen
+  Bot, Settings, BookOpen, ArrowLeft
 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -351,7 +351,27 @@ function CopyButton({
   );
 }
 
-export default function ChatPanel() {
+export interface ChatPanelProps {
+  notebookName?: string;
+  notebookNameInput?: string;
+  setNotebookNameInput?: (name: string) => void;
+  editingName?: boolean;
+  setEditingName?: (editing: boolean) => void;
+  onFinishRename?: () => void;
+  sourcesCount?: number;
+  onBackHome?: () => void;
+}
+
+export default function ChatPanel({
+  notebookName = '',
+  notebookNameInput = '',
+  setNotebookNameInput,
+  editingName = false,
+  setEditingName,
+  onFinishRename,
+  sourcesCount = 0,
+  onBackHome,
+}: ChatPanelProps = {}) {
   const navigate = useNavigate();
   const {
     currentNotebookId, currentConversationId,
@@ -529,18 +549,69 @@ export default function ChatPanel() {
 
   return (
     <div className="rd h-full flex flex-col bg-rd-sheet text-rd-ink">
-      {/* Header with conversation switcher（52px，与左右栏对齐） */}
-      <div className="h-[52px] flex items-center justify-between px-[18px] flex-shrink-0 bg-rd-sheet">
-        <div className="relative">
+      {/* Header：左侧笔记本上下文（返回 + 可重命名名称 + 来源数），右侧对话列表 + 新对话（52px，与左右栏对齐） */}
+      <div className="relative flex-shrink-0">
+      <div className="h-[52px] flex items-center justify-between gap-3 px-[18px] bg-rd-sheet">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            onClick={onBackHome}
+            className="p-1.5 -ml-1.5 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer flex-shrink-0"
+            aria-label="返回首页"
+          >
+            <ArrowLeft size={16} />
+          </button>
+          {editingName ? (
+            <input
+              autoFocus
+              value={notebookNameInput}
+              onChange={(e) => setNotebookNameInput?.(e.target.value)}
+              onBlur={onFinishRename}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') onFinishRename?.();
+                if (e.key === 'Escape') { setNotebookNameInput?.(notebookName); setEditingName?.(false); }
+              }}
+              className="min-w-0 w-[140px] text-[13px] font-semibold text-rd-ink bg-transparent outline-none border-b border-rd-blue px-1 py-0.5"
+            />
+          ) : (
+            <button
+              onClick={() => setEditingName?.(true)}
+              className="group flex items-center gap-1.5 min-w-0 text-[13px] font-semibold text-rd-ink hover:text-rd-blue transition-colors cursor-pointer"
+              title="点击重命名"
+            >
+              <span className="truncate max-w-[180px]">{notebookName || notebook?.name || ''}</span>
+              <Edit3 size={12} className="opacity-0 group-hover:opacity-100 text-rd-muted transition-opacity flex-shrink-0" />
+            </button>
+          )}
+          <span className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full bg-rd-blue-soft text-rd-blue text-[11px] flex-shrink-0">
+            <BookOpen size={11} /> {sourcesCount} 个来源
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 flex-shrink-0">
           <button
             onClick={() => setShowConvList(!showConvList)}
-            className="flex items-center gap-2 text-sm font-medium text-rd-ink hover:text-rd-blue transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 h-[28px] px-2 rounded-lg text-xs font-medium text-rd-ink-2 hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer"
+            aria-label="对话列表"
           >
-            <MessageSquare size={15} />
-            <span className="max-w-[200px] truncate">{conversation?.title || '新对话'}</span>
-            <ChevronDown size={13} className={cn('transition-transform', showConvList && 'rotate-180')} />
+            <MessageSquare size={13} />
+            <ChevronDown size={12} className={cn('transition-transform', showConvList && 'rotate-180')} />
           </button>
+          <button
+            onClick={async () => {
+              try {
+                await createConversation(currentNotebookId);
+              } catch (err) {
+                console.error('Failed to create conversation:', err);
+              }
+            }}
+            className="flex items-center gap-1.5 h-[28px] px-2.5 rounded-lg text-xs font-medium text-rd-blue bg-rd-blue-soft hover:bg-rd-blue/15 transition-colors cursor-pointer flex-shrink-0"
+          >
+            <Plus size={13} /> 新对话
+          </button>
+        </div>
+      </div>
 
+          {/* Conversation switcher dropdown（从头部下方展开） */}
           <AnimatePresence>
             {showConvList && (
               <>
@@ -549,24 +620,9 @@ export default function ChatPanel() {
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
-                  className="absolute left-0 top-full mt-2 w-72 bg-rd-sheet border border-rd-line rounded-[14px] shadow-[var(--rd-shadow)] z-50 max-h-80 overflow-y-auto"
+                  className="absolute right-[18px] top-[52px] mt-1 w-72 bg-rd-sheet border border-rd-line rounded-[14px] shadow-[var(--rd-shadow)] z-50 max-h-80 overflow-y-auto"
                 >
-                  <div className="p-2">
-                    <button
-                      onClick={async () => {
-                        try {
-                          await createConversation(currentNotebookId);
-                          setShowConvList(false);
-                        } catch (err) {
-                          console.error('Failed to create conversation:', err);
-                        }
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-rd-blue hover:bg-rd-blue-soft transition-colors cursor-pointer"
-                    >
-                      <Plus size={13} /> 新建对话
-                    </button>
-                  </div>
-                  <div className="border-t border-rd-line px-2 py-1">
+                  <div className="border-rd-line px-2 py-1">
                     {notebook.conversations.map((conv) => (
                       <div
                         key={conv.id}
@@ -633,10 +689,6 @@ export default function ChatPanel() {
               </>
             )}
           </AnimatePresence>
-        </div>
-
-        {/* Right side spacer for balance */}
-        <div />
       </div>
 
       {/* Messages */}
