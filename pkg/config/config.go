@@ -5,6 +5,12 @@ import (
 	"time"
 )
 
+// 后端名称与 pkg/config 解耦，避免配置包依赖业务包。
+const (
+	VectorStoreMilvus = "milvus"
+	VectorStoreQdrant = "qdrant"
+)
+
 // Validate 校验所有必填配置项，缺失或无效时返回 error。
 func (c *Config) Validate() error {
 	// App
@@ -61,12 +67,28 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("email.password 不能为空")
 	}
 
-	// Milvus
-	if c.Milvus.Host == "" {
-		return fmt.Errorf("milvus.host 不能为空")
+	// Vector Store ( Milvus 仅在选择 milvus 时必填 )
+	vectorBackend := c.VectorStore.Backend
+	if vectorBackend == "" {
+		vectorBackend = VectorStoreMilvus
 	}
-	if c.Milvus.Port == 0 {
-		return fmt.Errorf("milvus.port 不能为空")
+	switch vectorBackend {
+	case VectorStoreMilvus:
+		if c.Milvus.Host == "" {
+			return fmt.Errorf("milvus.host 不能为空")
+		}
+		if c.Milvus.Port == 0 {
+			return fmt.Errorf("milvus.port 不能为空")
+		}
+	case VectorStoreQdrant:
+		if c.VectorStore.Qdrant.Host == "" {
+			return fmt.Errorf("vector_store.qdrant.host 不能为空")
+		}
+		if c.VectorStore.Qdrant.Port == 0 {
+			return fmt.Errorf("vector_store.qdrant.port 不能为空")
+		}
+	default:
+		return fmt.Errorf("vector_store.backend 仅支持 milvus 或 qdrant")
 	}
 
 	// External - MarkItDown
@@ -101,16 +123,17 @@ func (c *Config) Validate() error {
 
 // Config 应用配置结构体
 type Config struct {
-	App      AppConfig      `mapstructure:"app"`
-	Database DatabaseConfig `mapstructure:"database"`
-	JWT      JWTConfig      `mapstructure:"jwt"`
-	Log      LogConfig      `mapstructure:"log"`
-	CORS     CORSConfig     `mapstructure:"cors"`
-	Email    EmailConfig    `mapstructure:"email"`
-	External ExternalConfig `mapstructure:"external"`
-	Milvus   MilvusConfig   `mapstructure:"milvus"`
-	Security SecurityConfig `mapstructure:"security"`
-	Agent    AgentConfig    `mapstructure:"agent"`
+	App         AppConfig         `mapstructure:"app"`
+	Database    DatabaseConfig    `mapstructure:"database"`
+	JWT         JWTConfig         `mapstructure:"jwt"`
+	Log         LogConfig         `mapstructure:"log"`
+	CORS        CORSConfig        `mapstructure:"cors"`
+	Email       EmailConfig       `mapstructure:"email"`
+	External    ExternalConfig    `mapstructure:"external"`
+	Milvus      MilvusConfig      `mapstructure:"milvus"`
+	VectorStore VectorStoreConfig `mapstructure:"vector_store"`
+	Security    SecurityConfig    `mapstructure:"security"`
+	Agent       AgentConfig       `mapstructure:"agent"`
 }
 
 // AgentConfig 搜索 Agent 运行参数（零值时使用代码内默认值，无需在 yaml 配置）
@@ -128,6 +151,18 @@ type AgentConfig struct {
 type MilvusConfig struct {
 	Host string `mapstructure:"host"`
 	Port int    `mapstructure:"port"`
+}
+
+// VectorStoreConfig 向量存储选择及 Qdrant 连接配置。
+type VectorStoreConfig struct {
+	Backend string       `mapstructure:"backend"`
+	Qdrant  QdrantConfig `mapstructure:"qdrant"`
+}
+
+type QdrantConfig struct {
+	Host   string `mapstructure:"host"`
+	Port   int    `mapstructure:"port"`
+	APIKey string `mapstructure:"api_key"`
 }
 
 // SecurityConfig 安全配置

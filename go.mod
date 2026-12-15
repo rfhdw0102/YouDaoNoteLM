@@ -11,8 +11,10 @@ require (
 	github.com/cloudwego/eino-ext/components/embedding/ark v0.1.2
 	github.com/cloudwego/eino-ext/components/embedding/openai v0.0.0-20260612103359-5b10d0299532
 	github.com/cloudwego/eino-ext/components/indexer/milvus2 v0.0.0-20260616080858-ab17b7308bf8
+	github.com/cloudwego/eino-ext/components/indexer/qdrant v0.0.0-20261130133737-03db0f5c5bdf
 	github.com/cloudwego/eino-ext/components/model/openai v0.1.13
 	github.com/cloudwego/eino-ext/components/retriever/milvus2 v0.1.0
+	github.com/cloudwego/eino-ext/components/retriever/qdrant v0.0.0-20261130133737-03db0f5c5bdf
 	github.com/duynguyendang/docxgo/v3 v3.0.0-20260413074534-c2f254cc6bc2
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-audio/audio v1.0.0
@@ -23,6 +25,7 @@ require (
 	github.com/hajimehoshi/go-mp3 v0.3.4
 	github.com/milvus-io/milvus/client/v2 v2.6.1
 	github.com/minio/minio-go/v7 v7.2.0
+	github.com/qdrant/go-client v1.15.2
 	github.com/redis/go-redis/v9 v9.20.0
 	github.com/spf13/viper v1.21.0
 	github.com/wenlng/go-captcha-assets v1.0.7

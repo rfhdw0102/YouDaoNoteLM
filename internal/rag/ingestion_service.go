@@ -25,7 +25,7 @@ type IngestionService interface {
 	IngestSingle(ctx context.Context, sourceID uint) error
 	// DeleteSource 删除源的向量数据
 	DeleteSource(ctx context.Context, userID uint, sourceID uint) error
-	// DropUserCollection 删除用户的整个 Milvus Collection（不可逆操作）
+	// DropUserCollection 删除用户的整个向量 Collection（不可逆操作）
 	DropUserCollection(ctx context.Context, userID uint) error
 }
 
@@ -33,7 +33,7 @@ type ingestionService struct {
 	sourceRepo       repository.SourceRepository
 	parentRepo       repository.ParentBlockRepository
 	embedderProvider embedderProvider
-	einoIndexer      *EinoIndexerWrapper
+	einoIndexer      VectorStore
 	maxRetries       int // 默认 3
 }
 
@@ -42,7 +42,7 @@ func NewIngestionService(
 	sourceRepo repository.SourceRepository,
 	parentRepo repository.ParentBlockRepository,
 	provider embedderProvider,
-	einoIndexer *EinoIndexerWrapper,
+	einoIndexer VectorStore,
 ) IngestionService {
 	return &ingestionService{
 		sourceRepo:       sourceRepo,
@@ -154,25 +154,25 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 		return fmt.Errorf("%s", errMsg)
 	}
 
-	// 10. 确保用户的 Milvus Collection 存在
+	// 10. 确保用户的向量 Collection 存在
 	if err := s.einoIndexer.EnsureCollection(ctx, source.UserID, embedder, vectorDim); err != nil {
-		errMsg := "确保 Milvus Collection 失败: " + err.Error()
+		errMsg := "确保向量 Collection 失败: " + err.Error()
 		logger.Error(errMsg, zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID))
 		s.updateFailedStatus(sourceID, errMsg)
 		return fmt.Errorf("%s", errMsg)
 	}
 
-	// 11. 写入 Milvus（Indexer 内置 Embedding，自动完成向量化）
-	logger.Info("写入 Milvus", zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID), zap.Int("doc_count", len(enhancedDocs)))
+	// 11. 写入 向量库（Indexer 内置 Embedding，自动完成向量化）
+	logger.Info("写入 向量库", zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID), zap.Int("doc_count", len(enhancedDocs)))
 	if err := s.retry(func() error {
 		return s.einoIndexer.Store(ctx, source.UserID, enhancedDocs, embedder, vectorDim)
 	}); err != nil {
-		errMsg := "写入 Milvus 失败: " + err.Error()
+		errMsg := "写入 向量库失败: " + err.Error()
 		logger.Error(errMsg, zap.Uint("source_id", sourceID))
 		s.updateFailedStatus(sourceID, errMsg)
 		return fmt.Errorf("%s", errMsg)
 	}
-	logger.Info("Milvus 写入成功", zap.Uint("source_id", sourceID))
+	logger.Info("向量库写入成功", zap.Uint("source_id", sourceID))
 
 	// 12. 更新状态为就绪
 	if err := s.sourceRepo.UpdateStatus(sourceID, "ready", ""); err != nil {
@@ -211,7 +211,7 @@ func (s *ingestionService) DeleteSource(ctx context.Context, userID uint, source
 		zap.Uint("source_id", sourceID),
 	)
 	if err := s.einoIndexer.DeleteBySourceID(ctx, userID, sourceID); err != nil {
-		logger.Error("删除 Milvus 数据失败",
+		logger.Error("删除 向量库数据失败",
 			zap.Uint("user_id", userID),
 			zap.Uint("source_id", sourceID),
 			zap.Error(err),
@@ -233,14 +233,14 @@ func (s *ingestionService) DeleteSource(ctx context.Context, userID uint, source
 	return nil
 }
 
-// DropUserCollection 删除用户的整个 Milvus Collection
+// DropUserCollection 删除用户的整个向量 Collection
 // 注意：此操作不可逆，会永久删除该用户的所有向量数据
 func (s *ingestionService) DropUserCollection(ctx context.Context, userID uint) error {
-	logger.Info("删除用户 Milvus Collection",
+	logger.Info("删除用户向量 Collection",
 		zap.Uint("user_id", userID),
 	)
 	if err := s.einoIndexer.DropUserCollection(ctx, userID); err != nil {
-		logger.Error("删除用户 Milvus Collection 失败",
+		logger.Error("删除用户向量 Collection 失败",
 			zap.Uint("user_id", userID),
 			zap.Error(err),
 		)
@@ -256,7 +256,7 @@ func (s *ingestionService) DropUserCollection(ctx context.Context, userID uint) 
 		// 不返回错误，因为 collection 已经删除成功
 	}
 
-	logger.Info("删除用户 Milvus Collection 成功",
+	logger.Info("删除用户向量 Collection 成功",
 		zap.Uint("user_id", userID),
 	)
 	return nil

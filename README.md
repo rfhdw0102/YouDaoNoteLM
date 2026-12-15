@@ -8,7 +8,7 @@
 ![Milvus](https://img.shields.io/badge/Milvus-向量数据库-00A6FB?logo=milvus&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-YouDaoNoteLM 是一个 NotebookLM 风格的全栈知识问答应用：将你的有道云笔记（或本地文件、网页、音频）导入为知识源，通过向量检索 + 大模型生成（RAG）实现精准问答、异步内容生成（思维导图 / PPT / 测验 / 笔记）和流式对话。用户可维护跨会话输出偏好，并对已保存回答提交分类点赞/点踩反馈；前端 React + Vite，后端 Go + Gin，向量库 Milvus，对象存储 MinIO，全部通过 Docker Compose 一键拉起。
+YouDaoNoteLM 是一个 NotebookLM 风格的全栈知识问答应用：将你的有道云笔记（或本地文件、网页、音频）导入为知识源，通过向量检索 + 大模型生成（RAG）实现精准问答、异步内容生成（思维导图 / PPT / 测验 / 笔记）和流式对话。用户可维护跨会话输出偏好，并对已保存回答提交分类点赞/点踩反馈；前端 React + Vite，后端 Go + Gin，向量库默认 Milvus，可通过配置切换 Qdrant，对象存储 MinIO，全部通过 Docker Compose 一键拉起。
 
 ---
 ## 📋 一、项目总体介绍
@@ -40,7 +40,7 @@ YouDaoNoteLM 是一个 NotebookLM 风格的全栈知识问答应用：将你的�
 | 后端 | Go 1.25 + Gin + GORM + Viper + Zap |
 | 数据库 | MySQL 8.0（业务）+ Redis 7（缓存 / 会话）+ Milvus（向量） |
 | 对象存储 | MinIO |
-| AI 编排 | CloudWeGo Eino + eino-ext（Milvus indexer / retriever、Ark / OpenAI embedding、OpenAI / Anthropic LLM） |
+| AI 编排 | CloudWeGo Eino + eino-ext（官方 Milvus/Qdrant indexer / retriever、Ark / OpenAI embedding、OpenAI / Anthropic LLM） |
 | 文档转换 | MarkItDown（FastAPI 微服务，docx / pptx / pdf → Markdown） |
 | 音频转写 | 阿里云 NLS ASR + ffmpeg |
 | 容器化 | Docker Compose（8 个服务）+ Nginx 反向代理 |
@@ -59,6 +59,22 @@ YouDaoNoteLM 是一个 NotebookLM 风格的全栈知识问答应用：将你的�
 | **markitdown** | youdaonotelm-markitdown | 文档转 Markdown | 8085 |
 
 > 容器内部：Nginx 监听 `8080`，反向代理 `/api/` 到 Go 后端的 `8081`，前端静态文件由 Nginx 直接提供。
+
+#### 向量存储选择
+
+- `milvus`（默认）：保留 Dense + BM25 + RRF Hybrid 检索；默认 `docker compose up -d` 仍启动原有 Milvus、etcd 和内部 MinIO。
+- `qdrant`：第一阶段仅 Dense 向量检索，不支持 Milvus 的 BM25 sparse 检索与 RRF 融合；采用 Eino 官方 Qdrant indexer/retriever，每用户一个 Collection。
+- 两后端数据不互通。切换后必须重新导入知识源；本仓库不执行自动迁移。
+- 配置见 `configs/config.yaml.example` 或 `configs/docker_config.yaml.example` 的 `vector_store`；Compose 可用 `VECTOR_STORE_BACKEND=qdrant` 覆盖。`QDRANT_API_KEY` 通过环境变量注入，不写入仓库。
+
+使用 Qdrant 时显式选择服务，避免同时启动 Milvus 全套重型依赖（不会破坏默认 Milvus 部署）：
+
+```bash
+# .env 中设置 VECTOR_STORE_BACKEND=qdrant，远程部署设置 QDRANT_API_KEY
+docker compose --profile qdrant up -d mysql redis minio markitdown qdrant app
+```
+
+Qdrant gRPC 端口 `6334` 仅在容器网络内使用，默认不暴露到宿主机。
 
 ---
 

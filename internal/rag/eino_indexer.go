@@ -3,166 +3,167 @@ package rag
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
+	"sync"
 
 	"github.com/cloudwego/eino-ext/components/indexer/milvus2"
+	retrieverMilvus "github.com/cloudwego/eino-ext/components/retriever/milvus2"
+	"github.com/cloudwego/eino-ext/components/retriever/milvus2/search_mode"
 	"github.com/cloudwego/eino/components/embedding"
+	"github.com/cloudwego/eino/components/indexer"
+	"github.com/cloudwego/eino/components/retriever"
 	"github.com/cloudwego/eino/schema"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 )
 
-// userCollectionName 返回用户专属的 Milvus Collection 名称
-func userCollectionName(userID uint) string {
-	return fmt.Sprintf("user_%d_chunks", userID)
-}
-
-// einoIndexerFactory Indexer 工厂，缓存用户专属的 Indexer 实例
-type einoIndexerFactory struct {
+type milvusVectorStore struct {
+	mu           sync.Mutex
+	client       *milvusclient.Client
 	clientConfig *milvusclient.ClientConfig
-	client       *milvusclient.Client // 共享的 Milvus 客户端，用于删除等操作
-	indexers     map[uint]*milvus2.Indexer
+	indexers     map[uint]indexer.Indexer
+	retrievers   map[uint]retriever.Retriever
 }
 
-// newEinoIndexerFactory 创建 Indexer 工厂
-func newEinoIndexerFactory(ctx context.Context, address string) (*einoIndexerFactory, error) {
-	clientConfig := &milvusclient.ClientConfig{
-		Address: address,
+func newMilvusVectorStore(ctx context.Context, address string) (*milvusVectorStore, error) {
+	if address == "" || strings.HasSuffix(address, ":0") {
+		return nil, fmt.Errorf("Milvus 地址不能为空")
 	}
+	clientConfig := &milvusclient.ClientConfig{Address: address}
 	client, err := milvusclient.New(ctx, clientConfig)
 	if err != nil {
 		return nil, fmt.Errorf("创建 Milvus 客户端失败: %w", err)
 	}
-	return &einoIndexerFactory{
-		clientConfig: clientConfig,
-		client:       client,
-		indexers:     make(map[uint]*milvus2.Indexer),
+	return &milvusVectorStore{
+		client: client, clientConfig: clientConfig,
+		indexers: make(map[uint]indexer.Indexer), retrievers: make(map[uint]retriever.Retriever),
 	}, nil
 }
 
-// getIndexer 获取用户的 Indexer 实例（懒加载 + 缓存）
-// embedder 配置到 Indexer 中，Store 时自动完成向量化
-func (f *einoIndexerFactory) getIndexer(ctx context.Context, userID uint, embedder embedding.Embedder, vectorDim int64) (*milvus2.Indexer, error) {
-	if idx, ok := f.indexers[userID]; ok {
+func (s *milvusVectorStore) getIndexer(ctx context.Context, userID uint, emb embedding.Embedder, vectorDim int) (indexer.Indexer, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if idx, ok := s.indexers[userID]; ok {
 		return idx, nil
 	}
-
-	collectionName := userCollectionName(userID)
 	idx, err := milvus2.NewIndexer(ctx, &milvus2.IndexerConfig{
-		ClientConfig: f.clientConfig,
-		Collection:   collectionName,
+		ClientConfig: s.clientConfig,
+		Collection:   userCollectionName(userID),
 		Description:  fmt.Sprintf("User %d knowledge base", userID),
-		Embedding:    embedder, // Indexer 内置 Embedding，Store 时自动向量化
+		Embedding:    emb,
 		Vector: &milvus2.VectorConfig{
-			Dimension:    vectorDim,
-			MetricType:   milvus2.COSINE,
+			Dimension: int64(vectorDim), MetricType: milvus2.COSINE,
 			IndexBuilder: milvus2.NewHNSWIndexBuilder().WithM(16).WithEfConstruction(200),
 			VectorField:  "vector",
 		},
 		Sparse: &milvus2.SparseVectorConfig{
-			IndexBuilder: milvus2.NewSparseInvertedIndexBuilder(),
-			VectorField:  "sparse_vector",
-			MetricType:   milvus2.BM25,
-			Method:       milvus2.SparseMethodAuto, // 由 Milvus 服务端 BM25 Function 自动生成 sparse vector
+			IndexBuilder: milvus2.NewSparseInvertedIndexBuilder(), VectorField: "sparse_vector",
+			MetricType: milvus2.BM25, Method: milvus2.SparseMethodAuto,
 		},
 		FieldParams: map[string]map[string]string{
-			"content": {
-				"enable_analyzer": "true",
-				"analyzer_params": `{"type": "chinese"}`, // 中文分词器，BM25 Function 要求
-			},
+			"content": {"enable_analyzer": "true", "analyzer_params": `{"type":"chinese"}`},
 		},
 		EnableDynamicSchema: true,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("创建 Indexer 失败: %w", err)
+		return nil, fmt.Errorf("创建 Milvus Indexer 失败: %w", err)
 	}
-
-	f.indexers[userID] = idx
+	s.indexers[userID] = idx
 	return idx, nil
 }
 
-// EinoIndexerWrapper 封装 eino Indexer，适配现有的 IngestionService
-type EinoIndexerWrapper struct {
-	factory *einoIndexerFactory
+func (s *milvusVectorStore) EnsureCollection(ctx context.Context, userID uint, emb embedding.Embedder, vectorDim int) error {
+	_, err := s.getIndexer(ctx, userID, emb, vectorDim)
+	return err
 }
 
-// NewEinoIndexerWrapper 创建 EinoIndexerWrapper
-func NewEinoIndexerWrapper(ctx context.Context, address string) (*EinoIndexerWrapper, error) {
-	factory, err := newEinoIndexerFactory(ctx, address)
-	if err != nil {
-		return nil, err
-	}
-	return &EinoIndexerWrapper{factory: factory}, nil
-}
-
-// Store 将文档写入用户专属 Collection
-// Indexer 内置 Embedding，自动完成向量化；sparse vector 由 Milvus BM25 Function 自动生成
-// 分批处理
-func (w *EinoIndexerWrapper) Store(ctx context.Context, userID uint, docs []*schema.Document, embedder embedding.Embedder, vectorDim int) error {
+func (s *milvusVectorStore) Store(ctx context.Context, userID uint, docs []*schema.Document, emb embedding.Embedder, vectorDim int) error {
 	if len(docs) == 0 {
 		return fmt.Errorf("没有可写入的文档")
 	}
-
-	idx, err := w.factory.getIndexer(ctx, userID, embedder, int64(vectorDim))
+	if err := prepareDocuments(userID, docs, false); err != nil {
+		return err
+	}
+	idx, err := s.getIndexer(ctx, userID, emb, vectorDim)
 	if err != nil {
 		return err
 	}
-
-	// 生成文档 ID、使用 sourceID + parentBlockID + childIndex 确保全局唯一
-	for _, doc := range docs {
-		if doc.ID == "" {
-			sourceID, _ := doc.MetaData["source_id"].(uint)
-			parentBlockID, _ := doc.MetaData["parent_block_id"].(uint)
-			childIndex, _ := doc.MetaData["child_index"].(int)
-			doc.ID = fmt.Sprintf("%d_%d_%d_%d", userID, sourceID, parentBlockID, childIndex)
-		}
-	}
-
-	// 分批写入，每批最多 10 个文档
-	batchSize := 10
-	for i := 0; i < len(docs); i += batchSize {
-		end := i + batchSize
-		if end > len(docs) {
-			end = len(docs)
-		}
-		batch := docs[i:end]
-
-		if _, err := idx.Store(ctx, batch); err != nil {
+	for i := 0; i < len(docs); i += vectorStoreBatchSize {
+		end := min(i+vectorStoreBatchSize, len(docs))
+		if _, err := idx.Store(ctx, docs[i:end]); err != nil {
 			return fmt.Errorf("写入 Milvus 失败 (batch %d-%d): %w", i, end, err)
 		}
 	}
 	return nil
 }
 
-// EnsureCollection 确保用户专属 Collection 存在
-func (w *EinoIndexerWrapper) EnsureCollection(ctx context.Context, userID uint, embedder embedding.Embedder, vectorDim int) error {
-	_, err := w.factory.getIndexer(ctx, userID, embedder, int64(vectorDim))
-	return err
+func (s *milvusVectorStore) getRetriever(ctx context.Context, userID uint, emb embedding.Embedder, topK int) (retriever.Retriever, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r, ok := s.retrievers[userID]; ok {
+		return r, nil
+	}
+	hybridMode := search_mode.NewHybrid(
+		milvusclient.NewRRFReranker().WithK(60),
+		&search_mode.SubRequest{VectorField: "vector", VectorType: retrieverMilvus.DenseVector, TopK: 20, MetricType: retrieverMilvus.COSINE, SearchParams: map[string]string{"ef": "200"}},
+		&search_mode.SubRequest{VectorField: "sparse_vector", VectorType: retrieverMilvus.SparseVector, TopK: 20, MetricType: retrieverMilvus.BM25},
+	)
+	r, err := retrieverMilvus.NewRetriever(ctx, &retrieverMilvus.RetrieverConfig{
+		ClientConfig: s.clientConfig, Collection: userCollectionName(userID), TopK: topK,
+		SearchMode: hybridMode, Embedding: emb, OutputFields: []string{"content", "metadata"},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("创建 Milvus Retriever 失败: %w", err)
+	}
+	s.retrievers[userID] = r
+	return r, nil
 }
 
-// DeleteBySourceID 删除指定 source 在用户专属 Collection 中的所有文档
-func (w *EinoIndexerWrapper) DeleteBySourceID(ctx context.Context, userID uint, sourceID uint) error {
-	collName := userCollectionName(userID)
-	expr := fmt.Sprintf(`metadata["source_id"] == %d`, sourceID)
-	_, err := w.factory.client.Delete(ctx, milvusclient.NewDeleteOption(collName).WithExpr(expr))
+func (s *milvusVectorStore) Retrieve(ctx context.Context, userID uint, query string, emb embedding.Embedder, topK int, sourceIDs []uint) ([]*schema.Document, error) {
+	r, err := s.getRetriever(ctx, userID, emb, topK)
 	if err != nil {
-		return fmt.Errorf("删除文档失败: %w", err)
+		return nil, err
+	}
+	opts := []retriever.Option{retriever.WithTopK(topK)}
+	if len(sourceIDs) > 0 {
+		ids := make([]string, len(sourceIDs))
+		for i, id := range sourceIDs {
+			ids[i] = fmt.Sprintf("%d", id)
+		}
+		// 官方 Milvus 组件使用动态字段 metadata["source_id"]。
+		opts = append(opts, retrieverMilvus.WithFilter(fmt.Sprintf("metadata[\"source_id\"] in [%s]", strings.Join(ids, ","))))
+	}
+	docs, err := r.Retrieve(ctx, query, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("Milvus 检索失败: %w", err)
+	}
+	sort.SliceStable(docs, func(i, j int) bool { return docs[i].Score() > docs[j].Score() })
+	return docs, nil
+}
+
+func (s *milvusVectorStore) DeleteBySourceID(ctx context.Context, userID uint, sourceID uint) error {
+	expr := fmt.Sprintf(`metadata["source_id"] == %d`, sourceID)
+	if _, err := s.client.Delete(ctx, milvusclient.NewDeleteOption(userCollectionName(userID)).WithExpr(expr)); err != nil {
+		return fmt.Errorf("删除 Milvus 文档失败: %w", err)
 	}
 	return nil
 }
 
-// DropUserCollection 删除用户的整个 Milvus Collection
-func (w *EinoIndexerWrapper) DropUserCollection(ctx context.Context, userID uint) error {
+func (s *milvusVectorStore) DropUserCollection(ctx context.Context, userID uint) error {
 	collName := userCollectionName(userID)
-	has, err := w.factory.client.HasCollection(ctx, milvusclient.NewHasCollectionOption(collName))
+	has, err := s.client.HasCollection(ctx, milvusclient.NewHasCollectionOption(collName))
 	if err != nil {
-		return fmt.Errorf("检查 Collection 失败: %w", err)
+		return fmt.Errorf("检查 Milvus Collection 失败: %w", err)
 	}
 	if !has {
 		return nil
 	}
-	err = w.factory.client.DropCollection(ctx, milvusclient.NewDropCollectionOption(collName))
-	if err != nil {
-		return fmt.Errorf("删除 Collection 失败: %w", err)
+	if err := s.client.DropCollection(ctx, milvusclient.NewDropCollectionOption(collName)); err != nil {
+		return fmt.Errorf("删除 Milvus Collection 失败: %w", err)
 	}
-	delete(w.factory.indexers, userID)
+	s.mu.Lock()
+	delete(s.indexers, userID)
+	delete(s.retrievers, userID)
+	s.mu.Unlock()
 	return nil
 }

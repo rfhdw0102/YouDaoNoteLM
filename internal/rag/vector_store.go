@@ -1,0 +1,149 @@
+package rag
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/cloudwego/eino/components/embedding"
+	"github.com/cloudwego/eino/schema"
+	"github.com/google/uuid"
+)
+
+const (
+	VectorStoreMilvus    = "milvus"
+	VectorStoreQdrant    = "qdrant"
+	vectorStoreBatchSize = 10
+)
+
+// VectorStoreConfig 选择后端及其连接配置。
+type VectorStoreConfig struct {
+	Backend       string
+	MilvusAddress string
+	QdrantHost    string
+	QdrantPort    int
+	QdrantAPIKey  string
+}
+
+// VectorStore 是业务层可见的薄适配接口；后端算法由 Eino 官方组件实现。
+type VectorStore interface {
+	EnsureCollection(ctx context.Context, userID uint, embedder embedding.Embedder, vectorDim int) error
+	Store(ctx context.Context, userID uint, docs []*schema.Document, embedder embedding.Embedder, vectorDim int) error
+	Retrieve(ctx context.Context, userID uint, query string, embedder embedding.Embedder, topK int, sourceIDs []uint) ([]*schema.Document, error)
+	DeleteBySourceID(ctx context.Context, userID uint, sourceID uint) error
+	DropUserCollection(ctx context.Context, userID uint) error
+}
+
+// NewVectorStore 创建后端适配器。空值保持原有 Milvus 部署约定。
+func NewVectorStore(ctx context.Context, cfg VectorStoreConfig) (VectorStore, error) {
+	switch cfg.Backend {
+	case "", VectorStoreMilvus:
+		return newMilvusVectorStore(ctx, cfg.MilvusAddress)
+	case VectorStoreQdrant:
+		return newQdrantVectorStore(cfg)
+	default:
+		return nil, fmt.Errorf("不支持的 vector_store.backend: %q", cfg.Backend)
+	}
+}
+
+// userCollectionName 每个用户使用独立 Collection，隔离检索与删除边界。
+func userCollectionName(userID uint) string {
+	return fmt.Sprintf("user_%d_chunks", userID)
+}
+
+// prepareDocuments 生成确定 ID，并把 Metadata 规范化为 Qdrant 支持的类型。
+func prepareDocuments(userID uint, docs []*schema.Document, qdrantIDs bool) error {
+	for _, doc := range docs {
+		if doc == nil {
+			return fmt.Errorf("文档不能为 nil")
+		}
+		if doc.MetaData == nil {
+			doc.MetaData = make(map[string]any)
+		}
+		sourceID, _ := numericUint(doc.MetaData["source_id"])
+		parentBlockID, _ := numericUint(doc.MetaData["parent_block_id"])
+		childIndex, _ := numericInt(doc.MetaData["child_index"])
+		key := fmt.Sprintf("%d_%d_%d_%d", userID, sourceID, parentBlockID, childIndex)
+		if doc.ID == "" {
+			if qdrantIDs {
+				doc.ID = uuid.NewSHA1(uuid.NameSpaceOID, []byte(key)).String()
+			} else {
+				doc.ID = key
+			}
+		}
+		if qdrantIDs {
+			doc.MetaData["user_id"] = userID
+			if _, err := uuid.Parse(doc.ID); err != nil {
+				return fmt.Errorf("Qdrant 文档 ID 必须为 UUID: %w", err)
+			}
+			normalized, err := normalizeMetadata(doc.MetaData)
+			if err != nil {
+				return fmt.Errorf("规范化 Metadata 失败: %w", err)
+			}
+			doc.MetaData = normalized
+		}
+	}
+	return nil
+}
+
+// normalizeMetadata 通过 JSON 消除 uint/int 差异，并在官方组件转换前拒绝非法值。
+func normalizeMetadata(metadata map[string]any) (map[string]any, error) {
+	data, err := json.Marshal(metadata)
+	if err != nil {
+		return nil, err
+	}
+	var normalized map[string]any
+	if err := json.Unmarshal(data, &normalized); err != nil {
+		return nil, err
+	}
+	return normalized, nil
+}
+
+// flattenQdrantMetadata 展开官方 Retriever 返回的 metadata 子对象。
+func flattenQdrantMetadata(doc *schema.Document) {
+	if nested, ok := doc.MetaData["metadata"].(map[string]any); ok {
+		for key, value := range nested {
+			if _, exists := doc.MetaData[key]; !exists {
+				doc.MetaData[key] = value
+			}
+		}
+	}
+}
+
+func numericUint(value any) (uint, bool) {
+	switch v := value.(type) {
+	case uint:
+		return v, true
+	case uint64:
+		return uint(v), true
+	case int:
+		return uint(v), v >= 0
+	case int64:
+		return uint(v), v >= 0
+	case float64:
+		return uint(v), v >= 0
+	case json.Number:
+		n, err := v.Int64()
+		return uint(n), err == nil && n >= 0
+	default:
+		return 0, false
+	}
+}
+
+func numericInt(value any) (int, bool) {
+	switch v := value.(type) {
+	case int:
+		return v, true
+	case int64:
+		return int(v), true
+	case uint:
+		return int(v), true
+	case float64:
+		return int(v), true
+	case json.Number:
+		n, err := v.Int64()
+		return int(n), err == nil
+	default:
+		return 0, false
+	}
+}

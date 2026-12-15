@@ -2,6 +2,12 @@
 
 记录 `SPEC.md` 和权威文档基线的变化；任务级细节见 `TASK.md` 与 `tasks/`。
 
+## 2026-12-16
+
+- 向量存储改为 Eino 可插拔适配：业务通过 `rag.VectorStore` 访问，默认保留 Milvus Dense + BM25 + RRF Hybrid。
+- 新增可选 Qdrant 后端，直接使用 Eino 官方 indexer/retriever；第一阶段仅 Dense cosine，每用户 Collection，支持按 source 删除与用户数据删除。
+- 新增 `vector_store` 配置、Qdrant Compose profile 与环境变量示例；切换后端不迁移数据，需要重新导入。
+
 ## 2026-12-14
 
 - 采用 `Flandern1211/ai-dev-framework`（来源提交 `c2cf5aa09317a5a4be2ada0d788613a8ce9dfe51`）的权威文档结构。

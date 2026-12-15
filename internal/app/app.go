@@ -50,9 +50,10 @@ type App struct {
 	router       *api.Router
 	server       *http.Server
 	ragRetriever rag.RAGRetriever
+	vectorStore  rag.VectorStore
 }
 
-func milvusInitContext() (context.Context, context.CancelFunc) {
+func vectorStoreInitContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 10*time.Second)
 }
 
@@ -270,7 +271,7 @@ func (a *App) initDependencies() {
 	}
 
 	// 创建 EinoRetrieverWrapper 用于检索
-	retrieverCtx, retrieverCancel := milvusInitContext()
+	retrieverCtx, retrieverCancel := vectorStoreInitContext()
 	defer retrieverCancel()
 
 	// 创建 RerankerProvider：通过 ConfigService 动态获取用户的 Reranker 配置
@@ -280,7 +281,7 @@ func (a *App) initDependencies() {
 
 	ragRetriever, err := rag.NewEinoRetrieverWrapper(
 		retrieverCtx,
-		a.cfg.Milvus.GetAddress(),
+		a.vectorStore,
 		parentBlockRepo,
 		sourceRepo,
 		retrieverEmbedderProvider,
@@ -366,15 +367,19 @@ func (a *App) initDependencies() {
 // initIngestionService 初始化入库服务
 // 从数据库读取用户的 Embedding 配置，创建 EmbedderProvider 和 EinoIndexerWrapper
 func (a *App) initIngestionService(sourceRepo repository.SourceRepository, configSvc service.ConfigService) rag.IngestionService {
-	ctx, cancel := milvusInitContext()
+	ctx, cancel := vectorStoreInitContext()
 	defer cancel()
 
-	// 创建 EinoIndexerWrapper
-	einoIndexer, err := rag.NewEinoIndexerWrapper(ctx, a.cfg.Milvus.GetAddress())
+	// 创建后端无关的 VectorStore，入库与检索共享连接及用户缓存
+	store, err := rag.NewVectorStore(ctx, rag.VectorStoreConfig{Backend: a.cfg.VectorStore.Backend, MilvusAddress: a.cfg.Milvus.GetAddress(),
+		QdrantHost: a.cfg.VectorStore.Qdrant.Host, QdrantPort: a.cfg.VectorStore.Qdrant.Port,
+		QdrantAPIKey: a.cfg.VectorStore.Qdrant.APIKey,
+	})
 	if err != nil {
-		logger.Warn("init eino indexer failed", zap.Error(err))
+		logger.Warn("init vector store failed", zap.Error(err))
 		return nil
 	}
+	a.vectorStore = store
 
 	// 创建 EmbedderProvider：通过 ConfigService 创建
 	embedderProvider := func(ctx context.Context, userID uint) (embedding.Embedder, int, error) {
@@ -397,7 +402,7 @@ func (a *App) initIngestionService(sourceRepo repository.SourceRepository, confi
 	}
 
 	parentRepo := repository.NewParentBlockRepository(a.mysqlDB)
-	ingestionSvc := rag.NewIngestionService(sourceRepo, parentRepo, embedderProvider, einoIndexer)
+	ingestionSvc := rag.NewIngestionService(sourceRepo, parentRepo, embedderProvider, a.vectorStore)
 	logger.Info("IngestionService 初始化成功")
 	return ingestionSvc
 }

@@ -1,0 +1,73 @@
+# T-002：Eino 可插拔向量存储
+
+- Linear：FLA-27
+- 分支：`wzw/refactor/claude/t-002-eino-vector-store`
+- Base：`4871975262479c48c7d7e13c7d944af4ad02880e`（最新 `origin/wzw/develop`，fetch 成功）
+- Merge target：`wzw/develop`
+- 档位：完整（跨模块、公共架构边界、SPEC 变更）
+- 状态：🟡 待验收（1 项非阻塞缺口）
+- 详细计划：`.plan/T-002.md`（任务分支记录，合并后转写）
+
+## AC 与验收映射
+
+| AC | 验收 | 证据 |
+| --- | --- | --- |
+| AC-01 | 业务层不直接依赖 Milvus SDK，统一通过 VectorStore 契约 | 代码依赖检查、工厂测试 |
+| AC-02 | 保留 Milvus，新增 Qdrant，配置选择，默认 Milvus | 工厂测试、配置测试、示例 |
+| AC-03 | Qdrant 使用官方 Eino indexer/retriever，不实现向量算法 | import 与 go.mod 证据 |
+| AC-04 | 每用户 Collection、source 删除、用户删除、Metadata/ID 兼容 | Qdrant 适配单元测试 |
+| AC-05 | Qdrant Dense-only 与 Milvus Hybrid 差异明确 | SPEC、README、CHANGELOG |
+| AC-06 | 配置、Compose、README、SPEC、CHANGELOG 同步 | 文件 diff、Compose 静态检查 |
+| AC-07 | 无外部服务测试覆盖选择、适配、删除、失败路径 | `go test ./...` |
+| AC-08 | 必需验证、本地提交、不推送/合并/部署 | 命令结果与提交 SHA |
+
+## 实现记录
+
+- 新增 `rag.VectorStore` 薄接口与 `NewVectorStore` 工厂；空 backend 默认 Milvus，未知值 fail-fast。
+- `internal/rag/eino_indexer.go` 保留 Milvus Dense HNSW + BM25 Function + RRF Hybrid。
+- `internal/rag/eino_qdrant.go` 直接使用官方 Qdrant indexer/retriever；每用户 `user_<id>_chunks` Collection，cosine Dense-only。
+- Qdrant 点 ID 由 user/source/parent/child 确定性映射为 UUID；Metadata JSON 规范化并注入 user_id，检索时展开官方组件的 `metadata` 子对象。
+- source 删除使用 `metadata.source_id + metadata.user_id` 双条件；用户删除先检查 Collection，再删除并清理缓存。
+- 业务入库服务仅依赖 `VectorStore`；RAG 检索 wrapper 不引用后端 SDK。
+- 新增 `vector_store.backend` 与 `vector_store.qdrant` 配置，支持 `VECTOR_STORE_BACKEND`、`QDRANT_HOST`、`QDRANT_PORT`、`QDRANT_API_KEY`。
+- Qdrant 使用 Compose `qdrant` profile，默认服务集合不变；显式选择 Qdrant 服务避免同时启动 Milvus 依赖。
+- 官方依赖版本：indexer/retriever `v0.0.0-20261130133737-03db0f5c5bdf`，go-client `v1.15.2`。
+
+## AC 证据索引
+
+- AC-01/02：`internal/rag/vector_store.go`、`internal/rag/vector_store_test.go` 的 `TestNewVectorStoreSelection`、`pkg/config/vector_store_test.go`。
+- AC-03：`go.mod` 与 `internal/rag/eino_qdrant.go` import；无自实现向量算法。
+- AC-04：`TestPrepareDocumentsQdrantIDAndMetadata`、`TestQdrantRetrieveFlattensMetadata`、`TestQdrantDeleteSourceAndUser`、`TestQdrantFilterUsesNestedSourceIDs`、删除失败与缺失 Collection 测试。
+- AC-05：`SPEC.md` 第 3 节、`README.md` 向量存储选择、`CHANGELOG.md`。
+- AC-06：两份示例 YAML、`.env.example`、`docker-compose.yml` 与文档。
+- AC-07：全部新增测试使用 fake indexer/retriever 与函数注入，无外部服务。
+- AC-08：下列命令与本地提交；未执行 push/merge/deploy。
+
+## 缺口
+
+| 类型 | 项目 | 原因 | 影响 | 开发可以做什么 | 阻塞后续 |
+| --- | --- | --- | --- | --- | --- |
+| 🔴 未测试 | 真实 Qdrant/Milvus 集成 | 任务明确禁止真实外部操作 | 真实服务兼容性 | 独立授权后验证建集合、写入、过滤检索、删除 | 否 |
+
+## 验证结果
+
+2026-12-16，本地 worktree（Windows）：
+
+| 命令 | 实际结果 |
+| --- | --- |
+| `gofmt -w internal/rag internal/app/app.go pkg/config` | 通过 |
+| `go vet ./...` | 通过，无诊断输出 |
+| `go test ./...` | 通过；含 internal/rag 与 pkg/config 新增测试 |
+| `go build -o server ./cmd/server` | 通过 |
+| `docker compose --env-file .env.example config --services` | 通过；默认 8 个服务，不含 Qdrant |
+| `docker compose --env-file .env.example --profile qdrant config --services` | 通过；增加 Qdrant |
+| `git diff --check` | 通过 |
+| `git diff --staged --check` | 通过 |
+
+未启动任何服务，未调用真实 Milvus/Qdrant，未修改生产配置，未迁移数据。
+
+## 提交与推送
+
+- 提交信息：`refactor(T-002): ...`，正文含 `Unverified`。
+- SHA：见本地分支 `git log -1`（提交完成后由主 Agent 回填 TASK.md）。
+- 推送：未推送。合并：未合并。部署：未部署。

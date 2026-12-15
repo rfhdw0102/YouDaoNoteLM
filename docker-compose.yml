@@ -18,8 +18,6 @@ services:
         condition: service_healthy
       minio:
         condition: service_started
-      milvus:
-        condition: service_started
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/health"]
       interval: 30s
@@ -161,6 +159,21 @@ services:
       - youdaonotelm-net
     restart: unless-stopped
 
+  # ========== Qdrant 向量数据库（可选 Dense-only 后端） ==========
+  # 默认不启动；显式选择服务避免同时启动 Milvus 全套重型依赖。
+  qdrant:
+    image: qdrant/qdrant:v1.15.2
+    container_name: youdaonotelm-qdrant
+    profiles:
+      - qdrant
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+    volumes:
+      - qdrant-data:/qdrant/storage
+    networks:
+      - youdaonotelm-net
+    restart: unless-stopped
+
   # ========== MarkItDown 文档转换服务 ==========
   markitdown:
     image: ${MARKITDOWN_IMAGE:-youdaonotelm-markitdown:latest}
@@ -194,6 +207,8 @@ volumes:
   milvus-minio-data:
     driver: local
   milvus-data:
+    driver: local
+  qdrant-data:
     driver: local
   markitdown-cache:
     driver: local

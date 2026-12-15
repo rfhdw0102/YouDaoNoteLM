@@ -50,7 +50,15 @@ email:
   password: ""                            # 由 EMAIL_PASSWORD 环境变量覆盖
   from: "2129905621@qq.com"
 
-# Milvus 向量数据库配置
+# 向量存储：milvus（默认）或 qdrant（Dense-only）；切换后需重新导入，不自动迁移
+vector_store:
+  backend: "milvus"  # 可由 VECTOR_STORE_BACKEND 环境变量覆盖
+  qdrant:
+    host: "qdrant"
+    port: 6334
+    api_key: ""  # 由 QDRANT_API_KEY 环境变量覆盖
+
+# Milvus 向量数据库配置（backend=milvus 时必填）
 milvus:
   host: "milvus"
   port: 19530

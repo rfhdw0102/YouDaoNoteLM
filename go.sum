@@ -69,10 +69,14 @@ github.com/cloudwego/eino-ext/components/embedding/openai v0.0.0-20260612103359-
 github.com/cloudwego/eino-ext/components/embedding/openai v0.0.0-20260612103359-5b10d0299532/go.mod h1:zyPrZT2bO6LyRJgVksQowR18jVgyLSvqK93hnO53/Lc=
 github.com/cloudwego/eino-ext/components/indexer/milvus2 v0.0.0-20260616080858-ab17b7308bf8 h1:E8R+gp4p5HoIqRufTUsnPiAydyOdvvqy0i2sCo/KgcM=
 github.com/cloudwego/eino-ext/components/indexer/milvus2 v0.0.0-20260616080858-ab17b7308bf8/go.mod h1:6+N5OCZrRkr8cUvTtbsEAhVAQvcVebzkh1LYRR76Lgo=
+github.com/cloudwego/eino-ext/components/indexer/qdrant v0.0.0-20261130133737-03db0f5c5bdf h1:/BOo5xvfqUuZgTgtW7w/HBXhwWH+0RTt4DdGb48cKb4=
+github.com/cloudwego/eino-ext/components/indexer/qdrant v0.0.0-20261130133737-03db0f5c5bdf/go.mod h1:vwDpK3gcGuCy4WB6HPeOVNzw4MmtO/fnvrynQSrno1c=
 github.com/cloudwego/eino-ext/components/model/openai v0.1.13 h1:5XHRTiTD5bt9KQrMHcfvuWNklEC3tpm3XHejdozt9vM=
 github.com/cloudwego/eino-ext/components/model/openai v0.1.13/go.mod h1:mgIoqYYOc0eECCqvLbEYpOJrQNTNxkwXzSJzFU+v5sQ=
 github.com/cloudwego/eino-ext/components/retriever/milvus2 v0.1.0 h1:1Cu+kqGszQn8s3S0YsrtfPtkWVsIMljNfHN6MXXe77g=
 github.com/cloudwego/eino-ext/components/retriever/milvus2 v0.1.0/go.mod h1:je6JMN7aqt+/MVzpZ+C5Y8Egl72FvA5M9SL9FqUXspM=
+github.com/cloudwego/eino-ext/components/retriever/qdrant v0.0.0-20261130133737-03db0f5c5bdf h1:7IzRqyGOdL3LmBc0ydqKXrqHzjsDh5mVWvtydscWEZ0=
+github.com/cloudwego/eino-ext/components/retriever/qdrant v0.0.0-20261130133737-03db0f5c5bdf/go.mod h1:zHHWMfo4PhVL94MPKSCAD3FgRZhSrQXftQhKPKpQY2w=
 github.com/cloudwego/eino-ext/libs/acl/openai v0.1.17 h1:EeVcR1TslRA2IdNW1h/2LaGbPlffwGhQm99jM3zWZiI=
 github.com/cloudwego/eino-ext/libs/acl/openai v0.1.17/go.mod h1:Zkcx6DPTR2NfWmtSXbhItswGw6hqUezNPhNcke0pOG8=
 github.com/cncf/udpa/go v0.0.0-20191209042840-269d4d468f6f/go.mod h1:M8M6+tZqaGXZJjfX53e64911xZQV5JYwmTeXPW+k8Sc=
@@ -431,6 +435,8 @@ github.com/prometheus/common v0.55.0 h1:KEi6DK7lXW/m7Ig5i47x0vRzuBsHuvJdi5ee6Y3G
 github.com/prometheus/common v0.55.0/go.mod h1:2SECS4xJG1kd8XF9IcM1gMX6510RAEL65zxzNImwdc8=
 github.com/prometheus/procfs v0.15.1 h1:YagwOFzUgYfKKHX6Dr+sHT7km/hxC76UB0learggepc=
 github.com/prometheus/procfs v0.15.1/go.mod h1:fB45yRUv8NstnjriLhBQLuOUt+WW4BsoGhij/e3PBqk=
+github.com/qdrant/go-client v1.15.2 h1:3NSyxpHrfQTP6JLDAwqNUShz6V9tuRBKz0G7hSOxrac=
+github.com/qdrant/go-client v1.15.2/go.mod h1:iO8ts78jL4x6LDHFOViyYWELVtIBDTjOykBmiOTHLnQ=
 github.com/quic-go/qpack v0.6.0 h1:g7W+BMYynC1LbYLSqRt8PBg5Tgwxn214ZZR34VIOjz8=
 github.com/quic-go/qpack v0.6.0/go.mod h1:lUpLKChi8njB4ty2bFLX2x4gzDqXwUpaO1DP9qMDZII=
 github.com/quic-go/quic-go v0.59.0 h1:OLJkp1Mlm/aS7dpKgTc6cnpynnD2Xg7C1pwL6vy/SAw=

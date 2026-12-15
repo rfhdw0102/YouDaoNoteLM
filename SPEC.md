@@ -1,7 +1,7 @@
 # YouDaoNoteLM 规格
 
 - 状态：当前基线
-- 更新时间：2026-12-14
+- 更新时间：2026-12-16
 - 变更记录：`CHANGELOG.md`
 - 产品文档：`docs/PRD.md`
 - 采用画像：独立开发 + 多 Agent 协作
@@ -47,20 +47,20 @@
 
 端到端检查点：
 
-- `AC-02 → AC-03`：登录 → 导入知识源 → 索引完成 → 发起问答 → 收到流式回答 → 查看引用；观察来源为 API 状态、Milvus 检索结果和前端会话。
+- `AC-02 → AC-03`：登录 → 导入知识源 → 索引完成 → 发起问答 → 收到流式回答 → 查看引用；观察来源为 API 状态、所选向量库检索结果和前端会话。
 - `AC-04`：选择知识源 → 创建生成任务 → 观察进度 → 完成或失败 → 查看结果/导出；观察来源为任务 API、持久化结果和导出文件。
 - `AC-06 → AC-08`：保存回答 → 提交反馈 → 修改/撤回 → 管理员查询脱敏明细/CSV；观察来源为反馈 API、管理端响应和导出内容。
 
 ## 3. 架构边界与关键决策
 
-- 系统边界：React 前端、Go/Gin 后端、MySQL、Redis、MinIO、Milvus（含 etcd 与内部 MinIO）、MarkItDown，以及外部 LLM/Embedding/ASR/搜索/邮箱/有道 CLI。
+- 系统边界：React 前端、Go/Gin 后端、MySQL、Redis、MinIO、可插拔向量存储（默认 Milvus，含 etcd 与内部 MinIO；可选 Qdrant）、MarkItDown，以及外部 LLM/Embedding/ASR/搜索/邮箱/有道 CLI。
 - 组件职责：
   - `frontend/`：React 单页应用，入口 `src/main.tsx` 与 `src/App.tsx`，API 基础路径 `/api/v1`，负责会话、知识源、生成任务、设置和管理后台交互。
   - `cmd/server/`：后端进程入口，调用 `internal/app` 完成配置、数据库、依赖装配、HTTP 服务和优雅关闭。
   - `internal/api/`：Gin 路由、Controller 和中间件；按 `auth`、`user`、`notebook`、`source`、`search`、`generation`、`import`、`chat`、`feedback`、`user_config`、`memory`、`youdao`、`admin`、`providers`、`file` 分组。
   - `internal/service/`：业务服务；AI、存储、搜索、ASR、MarkItDown 和有道 CLI 位于 `service/external/`，Provider 通过注册表接入。
   - `internal/agent/`：基于 Eino/ReAct 的对话、搜索、有道和工具 Agent。
-  - `internal/rag/`：文档解析、父子/语义分块、Embedding、Milvus indexer/retriever/reranker。
+  - `internal/rag/`：文档解析、父子/语义分块、Embedding、可插拔向量存储适配与 reranker；业务通过项目薄接口访问 Eino indexer/retriever。
   - `internal/repository/`：GORM Repository；实体位于 `internal/model/entity/`，DTO 位于 `internal/model/dto/`。
   - `markitdown_service/`：文档转 Markdown 的独立 FastAPI 服务，提供 `/health`、`/convert`、`/convert_url`。
   - `agent-harness/`：调用项目 HTTP API 的 Python CLI 包装，不属于核心服务运行时。
@@ -72,8 +72,10 @@
 - 失败与回滚：外部结果未知时停止后续自动写入和重试；CD 以旧镜像回滚应用和 MarkItDown；数据库与对象存储回滚方案待运行决策确认。
 - 部署入口：GitHub Actions `cd.yml`，当前触发器引用 `develop`/`main`，目标为 `staging`；与本地 `wzw/develop` 分支规则的衔接待确认。
 - 运行手册：沿用 `README.md` 的部署与日常运维章节，不另建重复手册。
+- 向量存储契约：`vector_store.backend` 支持 `milvus`（空值默认）与 `qdrant`；适配层负责每用户 Collection、按 source 删除、删除用户数据、Metadata 展开/兼容和文档 ID 转换。Qdrant 直接使用 Eino 官方 indexer/retriever 组件。
+- 能力差异：Milvus 保留 Dense + BM25 sparse + RRF Hybrid；Qdrant 第一阶段仅 Dense cosine，不具备 BM25/稀疏检索与 RRF 能力。切换后端不迁移已有向量数据，必须重新导入；默认 Compose 仍启动 Milvus，Qdrant 使用 `qdrant` profile 显式选择。
 - 关键取舍：
-  - 使用 Milvus 作为向量库，以支持语义检索和 Eino 编排。
+  - 默认使用 Milvus 以保持现有混合检索能力；Qdrant 作为轻量、可选择的 Dense-only 后端。
   - 使用 MinIO 保存附件、音频和头像，并与 Milvus 内部对象存储隔离。
   - API Key 由应用加密后存入数据库；加密密钥通过环境变量注入。
   - 长期记忆仅保存用户明确维护的输出偏好，降低敏感内容沉淀风险。
@@ -99,7 +101,7 @@
   - `youdao_binding`：用户有道绑定、API Key 和 active/revoked 状态。
   - `user_memories`：用户明确维护的输出偏好，按用户和类型唯一。
   - `answer_feedbacks`：回答反馈，按用户和消息唯一，记录评分与固定原因。
-- 外部写：有道云笔记 CLI 同步/写入、LLM（OpenAI/Anthropic/DeepSeek 等）、Embedding（OpenAI/Ark）、Reranker（Cohere/Jina/SiliconFlow）、搜索（Bocha/Bing/Serper/Tavily/SearXNG/custom）、阿里云 NLS ASR、SMTP 邮件、MinIO 对象写入、MySQL/Redis/Milvus 持久化。每次任务按实际调用计数。
+- 外部写：有道云笔记 CLI 同步/写入、LLM（OpenAI/Anthropic/DeepSeek 等）、Embedding（OpenAI/Ark）、Reranker（Cohere/Jina/SiliconFlow）、搜索（Bocha/Bing/Serper/Tavily/SearXNG/custom）、阿里云 NLS ASR、SMTP 邮件、MinIO 对象写入、MySQL/Redis/所选向量库（Milvus 或 Qdrant）持久化。每次任务按实际调用计数。
 - 敏感数据：密码哈希、Token、API Key、加密密钥、有道凭据、邮箱凭据、对象存储密钥、用户资料和知识内容。凭据不得进入仓库、日志、快照或提交信息。
 
 ## 5. 未决问题
