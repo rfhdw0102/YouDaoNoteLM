@@ -528,9 +528,9 @@ export default function ChatPanel() {
   };
 
   return (
-    <div className="rd h-full flex flex-col bg-rd-canvas text-rd-ink">
+    <div className="rd h-full flex flex-col bg-rd-sheet text-rd-ink">
       {/* Header with conversation switcher（52px，与左右栏对齐） */}
-      <div className="h-[52px] flex items-center justify-between px-[18px] border-b border-rd-line flex-shrink-0 bg-rd-sheet">
+      <div className="h-[52px] flex items-center justify-between px-[18px] flex-shrink-0 bg-rd-sheet">
         <div className="relative">
           <button
             onClick={() => setShowConvList(!showConvList)}
@@ -640,7 +640,7 @@ export default function ChatPanel() {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-6 py-5">
+      <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
         {(!conversation || conversation.messages.length === 0) && (
           <motion.div
             initial={{ opacity: 0 }}

@@ -259,9 +259,9 @@ export default function NotesPanel() {
 
   // ---- Main: Studio 生成坞（52px 头部 + 分段 Tab + 单生成按钮/选项浮层 + 常驻搜索 + 结果列表） ----
   return (
-    <div className="rd h-full flex flex-col bg-rd-sheet text-rd-ink">
+    <div className="rd h-full flex flex-col bg-rd-rail text-rd-ink">
       {/* Studio header（52px，与左/中栏对齐） */}
-      <div className="h-[52px] flex items-center px-4 border-b border-rd-line flex-shrink-0 bg-rd-rail">
+      <div className="h-[52px] flex items-center px-4 flex-shrink-0 bg-rd-rail">
         <div className="flex items-center gap-2">
           <h3 className="text-[11.5px] font-semibold tracking-[0.06em] text-rd-muted uppercase">Studio</h3>
           <span className="text-[10.5px] text-rd-muted pl-2 border-l border-rd-line">生成坞</span>

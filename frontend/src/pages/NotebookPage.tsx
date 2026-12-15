@@ -114,7 +114,7 @@ export default function NotebookPage() {
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="rd h-full flex flex-col bg-rd-canvas text-rd-ink">
       {/* Notebook title bar */}
-      <div className="h-12 flex items-center gap-2.5 px-4 bg-rd-sheet border-b border-rd-line flex-shrink-0">
+      <div className="h-[52px] flex items-center gap-2.5 px-4 bg-rd-sheet border-b border-rd-line flex-shrink-0">
         <button
           onClick={() => navigate('/')}
           className="p-1.5 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer"
@@ -153,14 +153,14 @@ export default function NotebookPage() {
       </div>
 
       {/* Three columns: 2.5 : 5 : 2.5（可拖拽，默认 25% / 50% / 25%），12px 栏间距 */}
-      <div className="flex-1 flex overflow-hidden">
-        <ResizablePanel defaultWidth={25} minWidth={15} maxWidth={40} direction="right" className="border-r border-rd-line overflow-hidden">
+      <div className="flex-1 min-h-0 overflow-hidden bg-rd-canvas p-3 flex gap-3">
+        <ResizablePanel defaultWidth={25} minWidth={15} maxWidth={40} gapPx={12} direction="right" className="rounded-[16px] border border-rd-line overflow-hidden">
           <SourcesPanel />
         </ResizablePanel>
-        <div className="flex-1 min-w-0 overflow-hidden">
+        <div className="flex-1 min-w-0 overflow-hidden rounded-[16px] border border-rd-line bg-rd-sheet">
           <ChatPanel />
         </div>
-        <ResizablePanel defaultWidth={25} minWidth={15} maxWidth={40} direction="left" className="border-l border-rd-line overflow-hidden">
+        <ResizablePanel defaultWidth={25} minWidth={15} maxWidth={40} gapPx={12} direction="left" className="rounded-[16px] border border-rd-line overflow-hidden">
           <NotesPanel />
         </ResizablePanel>
       </div>

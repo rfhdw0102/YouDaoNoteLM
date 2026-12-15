@@ -6,6 +6,7 @@ interface ResizablePanelProps {
   minWidth?: number;
   maxWidth?: number;
   direction?: 'left' | 'right';
+  gapPx?: number;
   className?: string;
 }
 
@@ -15,6 +16,7 @@ export default function ResizablePanel({
   minWidth = 15,
   maxWidth = 40,
   direction = 'right',
+  gapPx = 0,
   className = ''
 }: ResizablePanelProps) {
   const [width, setWidth] = useState(defaultWidth);
@@ -27,10 +29,15 @@ export default function ResizablePanel({
     const handleMouseMove = (e: MouseEvent) => {
       if (!isResizing) return;
 
+      const parent = panelRef.current?.parentElement;
+      const ps = parent ? getComputedStyle(parent) : null;
+      const contentWidth = parent && ps
+        ? parent.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight) - gapPx * 2
+        : window.innerWidth;
+      const usable = Math.max(1, contentWidth);
+
       const dx = e.clientX - startXRef.current;
-      const newWidth = direction === 'right'
-        ? startWidthRef.current + (dx / window.innerWidth) * 100
-        : startWidthRef.current - (dx / window.innerWidth) * 100;
+      const newWidth = startWidthRef.current + (direction === 'right' ? 1 : -1) * (dx / usable) * 100;
 
       const clampedWidth = Math.min(Math.max(newWidth, minWidth), maxWidth);
       setWidth(clampedWidth);
@@ -53,7 +60,7 @@ export default function ResizablePanel({
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isResizing, direction, minWidth, maxWidth]);
+  }, [isResizing, direction, minWidth, maxWidth, gapPx]);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -66,11 +73,11 @@ export default function ResizablePanel({
     <div
       ref={panelRef}
       className={`relative flex-shrink-0 ${className}`}
-      style={{ width: `${width}%` }}
+      style={{ width: `calc((100% - ${gapPx * 2}px) * ${width / 100})` }}
     >
       {children}
       <div
-        className={`absolute top-0 bottom-0 w-1 cursor-col-resize hover:bg-accent/50 transition-colors z-10 ${
+        className={`absolute top-0 bottom-0 w-1 cursor-col-resize hover:bg-rd-blue/50 transition-colors z-10 ${
           direction === 'right' ? 'right-0' : 'left-0'
         }`}
         onMouseDown={handleMouseDown}

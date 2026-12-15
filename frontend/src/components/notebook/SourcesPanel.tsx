@@ -664,7 +664,7 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
   return (
     <div className="rd h-full flex flex-col bg-rd-rail text-rd-ink">
       {/* Header（52px，与中/右栏对齐）：标题 + 数量 + 唯一主入口「添加来源」上传图标 */}
-      <div className="h-[52px] flex items-center justify-between pl-4 pr-3 border-b border-rd-line flex-shrink-0 bg-rd-sheet">
+      <div className="h-[52px] flex items-center justify-between pl-4 pr-3 flex-shrink-0">
         <div className="flex items-center gap-2">
           <h3 className="text-[11.5px] font-semibold tracking-[0.06em] text-rd-muted uppercase">证据架</h3>
           <span className="font-mono text-[10px] text-rd-muted bg-rd-sheet border border-rd-line rounded-full px-1.5 py-px">{notebook.sources.length}</span>
