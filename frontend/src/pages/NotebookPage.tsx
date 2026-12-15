@@ -114,7 +114,7 @@ export default function NotebookPage() {
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="rd h-full flex flex-col bg-rd-canvas text-rd-ink">
       {/* Notebook title bar */}
-      <div className="h-10 flex items-center gap-2 px-3 bg-transparent flex-shrink-0">
+      <div className="h-10 w-fit max-w-full flex items-center gap-2 px-3 bg-transparent flex-shrink-0">
         <button
           onClick={() => navigate('/')}
           className="p-1.5 rounded-lg text-rd-muted hover:text-rd-ink hover:bg-rd-hover transition-colors cursor-pointer"
