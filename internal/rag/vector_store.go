@@ -10,6 +10,7 @@ import (
 	"github.com/cloudwego/eino/components/embedding"
 	"github.com/cloudwego/eino/schema"
 	"github.com/google/uuid"
+	qdrant "github.com/qdrant/go-client/qdrant"
 )
 
 const vectorStoreBatchSize = 10
@@ -193,13 +194,60 @@ func metadataInt64(value any) (int64, error) {
 }
 
 // flattenQdrantMetadata 展开官方 Retriever 返回的 metadata 子对象。
+// 官方 Retriever 直接放置 Qdrant payload 的 map[string]*qdrant.Value，
+// 兼容测试或其它版本返回的 map[string]any。
 func flattenQdrantMetadata(doc *schema.Document) {
-	if nested, ok := doc.MetaData["metadata"].(map[string]any); ok {
-		for key, value := range nested {
-			if _, exists := doc.MetaData[key]; !exists {
-				doc.MetaData[key] = value
-			}
+	var nested map[string]any
+	switch raw := doc.MetaData["metadata"].(type) {
+	case map[string]any:
+		nested = raw
+	case map[string]*qdrant.Value:
+		nested = make(map[string]any, len(raw))
+		for key, value := range raw {
+			nested[key] = qdrantValueToAny(value)
 		}
+	default:
+		return
+	}
+	for key, value := range nested {
+		if _, exists := doc.MetaData[key]; !exists {
+			doc.MetaData[key] = value
+		}
+	}
+}
+
+// qdrantValueToAny 把 Qdrant payload Value 转换回业务层期望的 Go 值。
+func qdrantValueToAny(value *qdrant.Value) any {
+	if value == nil {
+		return nil
+	}
+	switch kind := value.Kind.(type) {
+	case *qdrant.Value_NullValue:
+		return nil
+	case *qdrant.Value_DoubleValue:
+		return kind.DoubleValue
+	case *qdrant.Value_IntegerValue:
+		return kind.IntegerValue
+	case *qdrant.Value_StringValue:
+		return kind.StringValue
+	case *qdrant.Value_BoolValue:
+		return kind.BoolValue
+	case *qdrant.Value_StructValue:
+		fields := kind.StructValue.GetFields()
+		out := make(map[string]any, len(fields))
+		for key, field := range fields {
+			out[key] = qdrantValueToAny(field)
+		}
+		return out
+	case *qdrant.Value_ListValue:
+		values := kind.ListValue.GetValues()
+		out := make([]any, len(values))
+		for i, item := range values {
+			out[i] = qdrantValueToAny(item)
+		}
+		return out
+	default:
+		return nil
 	}
 }
 

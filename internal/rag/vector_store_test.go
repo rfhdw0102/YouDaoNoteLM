@@ -205,6 +205,41 @@ func TestQdrantRetrieveFlattensMetadata(t *testing.T) {
 	}
 }
 
+func TestQdrantRetrieveFlattensProtobufPayloadValues(t *testing.T) {
+	spec := testEmbeddingSpec()
+	key, _ := newComponentCacheKey(7, spec)
+	// 官方 eino Qdrant Retriever 实际把 payload metadata 以 map[string]*qdrant.Value 放入 MetaData。
+	r := &fakeRetriever{docs: []*schema.Document{{ID: uuid.NewString(), Content: "answer", MetaData: map[string]any{
+		"metadata": map[string]*qdrant.Value{
+			"source_id":       qdrant.NewValueInt(3),
+			"parent_block_id": qdrant.NewValueInt(9),
+			"heading":         qdrant.NewValueString("H"),
+			"chapter_path": qdrant.NewValueList(&qdrant.ListValue{Values: []*qdrant.Value{
+				qdrant.NewValueString("章"), qdrant.NewValueString("节"),
+			}}),
+		},
+	}}}}
+	store := testQdrantStore()
+	store.retrievers[key] = r
+	docs, err := store.Retrieve(context.Background(), 7, "q", nil, spec, 5, []uint{3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := docs[0].MetaData
+	if got, ok := meta["source_id"].(int64); !ok || got != 3 {
+		t.Fatalf("source_id should be flattened int64(3), got %T(%v)", meta["source_id"], meta["source_id"])
+	}
+	if got, ok := meta["parent_block_id"].(int64); !ok || got != 9 {
+		t.Fatalf("parent_block_id should be flattened int64(9), got %T(%v)", meta["parent_block_id"], meta["parent_block_id"])
+	}
+	if meta["heading"] != "H" {
+		t.Fatalf("heading should be flattened, got %v", meta["heading"])
+	}
+	if path, ok := meta["chapter_path"].([]any); !ok || len(path) != 2 || path[0] != "章" {
+		t.Fatalf("chapter_path should be flattened []any, got %T(%v)", meta["chapter_path"], meta["chapter_path"])
+	}
+}
+
 func TestQdrantComponentCacheIncludesEmbeddingIdentityAndDimension(t *testing.T) {
 	store := testQdrantStore()
 	specs := []EmbeddingSpec{
