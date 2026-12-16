@@ -26,7 +26,7 @@
 | `cd ppt_exporter && npm test` | PPT 导出脚本自测。 |
 | `cd frontend && npm run build` | TypeScript 检查并构建前端。 |
 | `docker compose build` | 构建完整容器镜像。 |
-| 真实集成测试 | 尚未建立独立仓库入口；涉及 MySQL、Redis、MinIO、Milvus、MarkItDown 或外部 AI/有道服务的验证须使用临时配置、明确目标和逐次授权。 |
+| 真实集成测试 | 尚未建立独立仓库入口；涉及 MySQL、Redis、MinIO、Qdrant、MarkItDown 或外部 AI/有道服务的验证须使用临时配置、明确目标和逐次授权。 |
 
 日常运行受影响检查；入口或打包变化时验证构建和安装。Mock 不替代要求的真实集成或人工验收。本机工具配置不进入产品规则，结果以仓库命令为准。
 

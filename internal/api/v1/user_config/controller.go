@@ -488,7 +488,7 @@ func (ctrl *Controller) DeleteEmbeddingConfig(c *gin.Context) {
 	response.SuccessWithMessage(c, "删除成功", nil)
 }
 
-// DeleteEmbeddingAndCollection 删除 Embedding 配置并清除用户的 Milvus Collection
+// DeleteEmbeddingAndCollection 删除 Embedding 配置并清除用户的 Qdrant Collection
 func (ctrl *Controller) DeleteEmbeddingAndCollection(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
@@ -497,11 +497,11 @@ func (ctrl *Controller) DeleteEmbeddingAndCollection(c *gin.Context) {
 		return
 	}
 
-	// 1. 删除用户的 Milvus Collection
+	// 1. 删除用户的 Qdrant Collection
 	if ctrl.ingestionService != nil {
 		if err := ctrl.ingestionService.DropUserCollection(c.Request.Context(), userID); err != nil {
 			// 记录错误但不阻止删除配置
-			logger.Warn("删除用户 Milvus Collection 失败",
+			logger.Warn("删除用户 Qdrant Collection 失败",
 				zap.Uint("user_id", userID),
 				zap.Error(err),
 			)

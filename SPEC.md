@@ -1,7 +1,7 @@
 # YouDaoNoteLM 规格
 
 - 状态：当前基线
-- 更新时间：2026-12-14
+- 更新时间：2026-12-16
 - 变更记录：`CHANGELOG.md`
 - 产品文档：`docs/PRD.md`
 - 采用画像：独立开发 + 多 Agent 协作
@@ -14,7 +14,7 @@
 
 - 账号注册、登录、Token 刷新与撤销、用户角色和状态管理。
 - 有道云笔记、本地文件、网页 URL 和音频等多源知识导入。
-- 文档转换、分块、Embedding、Milvus 索引与检索。
+- 文档转换、分块、Embedding、Qdrant 索引与检索。
 - 基于检索上下文的大模型问答、SSE 流式输出和引用来源。
 - 思维导图、PPT、测验和 AI 笔记的异步生成、取消、历史与导出。
 - 用户级 LLM Provider、API Key 加密存储和跨会话输出偏好。
@@ -47,34 +47,38 @@
 
 端到端检查点：
 
-- `AC-02 → AC-03`：登录 → 导入知识源 → 索引完成 → 发起问答 → 收到流式回答 → 查看引用；观察来源为 API 状态、Milvus 检索结果和前端会话。
+- `AC-02 → AC-03`：登录 → 导入知识源 → 索引完成 → 发起问答 → 收到流式回答 → 查看引用；观察来源为 API 状态、所选向量库检索结果和前端会话。
 - `AC-04`：选择知识源 → 创建生成任务 → 观察进度 → 完成或失败 → 查看结果/导出；观察来源为任务 API、持久化结果和导出文件。
 - `AC-06 → AC-08`：保存回答 → 提交反馈 → 修改/撤回 → 管理员查询脱敏明细/CSV；观察来源为反馈 API、管理端响应和导出内容。
 
 ## 3. 架构边界与关键决策
 
-- 系统边界：React 前端、Go/Gin 后端、MySQL、Redis、MinIO、Milvus（含 etcd 与内部 MinIO）、MarkItDown，以及外部 LLM/Embedding/ASR/搜索/邮箱/有道 CLI。
+- 系统边界：React 前端、Go/Gin 后端、MySQL、Redis、MinIO、Qdrant（唯一/默认向量库）、MarkItDown，以及外部 LLM/Embedding/ASR/搜索/邮箱/有道 CLI。
 - 组件职责：
   - `frontend/`：React 单页应用，入口 `src/main.tsx` 与 `src/App.tsx`，API 基础路径 `/api/v1`，负责会话、知识源、生成任务、设置和管理后台交互。
   - `cmd/server/`：后端进程入口，调用 `internal/app` 完成配置、数据库、依赖装配、HTTP 服务和优雅关闭。
   - `internal/api/`：Gin 路由、Controller 和中间件；按 `auth`、`user`、`notebook`、`source`、`search`、`generation`、`import`、`chat`、`feedback`、`user_config`、`memory`、`youdao`、`admin`、`providers`、`file` 分组。
   - `internal/service/`：业务服务；AI、存储、搜索、ASR、MarkItDown 和有道 CLI 位于 `service/external/`，Provider 通过注册表接入。
   - `internal/agent/`：基于 Eino/ReAct 的对话、搜索、有道和工具 Agent。
-  - `internal/rag/`：文档解析、父子/语义分块、Embedding、Milvus indexer/retriever/reranker。
+  - `internal/rag/`：文档解析、父子/语义分块、Embedding、Qdrant 向量存储适配与 reranker；业务通过项目薄接口访问 Eino indexer/retriever。
   - `internal/repository/`：GORM Repository；实体位于 `internal/model/entity/`，DTO 位于 `internal/model/dto/`。
   - `markitdown_service/`：文档转 Markdown 的独立 FastAPI 服务，提供 `/health`、`/convert`、`/convert_url`。
   - `agent-harness/`：调用项目 HTTP API 的 Python CLI 包装，不属于核心服务运行时。
   - `ppt_exporter/`：PPT 导出 Node 脚本，由 Go 通过子进程调用。
 - 部署形态：Docker Compose；应用镜像内 Nginx 监听 8080，提供 React 静态文件并将 `/api/` 反向代理到 Go 后端 8081。镜像还包含 Python、ffmpeg 和 `youdaonote` CLI。
 - 运行责任：项目负责人维护代码和文档；真实部署、发布、迁移和生产配置修改需明确授权。
-- 环境与数据：本地开发使用临时配置；staging 使用 `.env`、`configs/docker_config.yaml`、MySQL、Redis、MinIO 和 Milvus 持久卷。
+- 环境与数据：本地开发使用临时配置；staging 使用 `.env`、`configs/docker_config.yaml`、MySQL、Redis、MinIO 和 Qdrant 持久卷。
 - 可用性与恢复：主要服务配置健康检查和重启策略；CD 保存旧镜像引用并在启动失败时尝试回滚。仓库尚未声明正式 RTO/RPO 和备份恢复流程。
 - 失败与回滚：外部结果未知时停止后续自动写入和重试；CD 以旧镜像回滚应用和 MarkItDown；数据库与对象存储回滚方案待运行决策确认。
 - 部署入口：GitHub Actions `cd.yml`，当前触发器引用 `develop`/`main`，目标为 `staging`；与本地 `wzw/develop` 分支规则的衔接待确认。
 - 运行手册：沿用 `README.md` 的部署与日常运维章节，不另建重复手册。
+- 向量存储契约：Qdrant 是唯一/默认向量库；`vector_store.backend` 仅允许留空或 `qdrant`，其他值 fail-fast。适配层负责每用户 Collection、按 source 删除、删除用户数据、Metadata 展开/兼容和文档 ID 转换。Qdrant 直接使用 Eino 官方 indexer/retriever 组件；ID Metadata 保持整数 payload 以匹配 source 过滤/删除条件，写入后确认全部点可见才允许 source 进入 ready。
+- 配置与降级：Qdrant 支持 `use_tls`；远程端点携带 API Key 而未启用 TLS 时 fail-fast，仓库 Compose 内部端点默认不配置 API Key 并依赖容器网络隔离。向量库初始化失败不终止非 RAG 功能，RAG 操作返回明确不可用错误且 reimport 返回未初始化错误；组件缓存键包含用户、Embedding 配置内容哈希与维度，每个用户仅保留当前配置组件，Collection 不存在时 source 删除幂等成功且用户删除仍清理缓存；组件创建使用每用户锁，不持全局锁执行网络调用。
+- Collection 版本与维度：Collection 名包含 Embedding identity 与 dimension，避免不同向量空间混用；配置变更后旧版本保留供显式清理，新写入/检索只使用当前版本，用户删除清理全部版本。Dimensions 缺省时从 Embedder 实际输出探测并缓存。完整 IngestSingle 与删除共用用户协调锁，入库临界区覆盖集合确保、写入及可见性确认。
+- 能力与数据：Qdrant 仅提供 Dense cosine，不具备历史 Milvus 后端的 BM25/稀疏检索与 RRF 能力。Milvus 实现、SDK 和 Compose 服务已移除；历史 Milvus 数据不会自动迁移，升级后必须重新导入知识源。默认 Compose 启动 Qdrant，无需 profile。
 - 关键取舍：
-  - 使用 Milvus 作为向量库，以支持语义检索和 Eino 编排。
-  - 使用 MinIO 保存附件、音频和头像，并与 Milvus 内部对象存储隔离。
+  - Qdrant 作为唯一向量库，保持轻量 Dense-only 检索；不再保留 Milvus 实现或运行时。
+  - 使用 MinIO 保存附件、音频和头像；Qdrant 使用独立持久卷，不依赖额外对象存储。
   - API Key 由应用加密后存入数据库；加密密钥通过环境变量注入。
   - 长期记忆仅保存用户明确维护的输出偏好，降低敏感内容沉淀风险。
 
@@ -99,7 +103,7 @@
   - `youdao_binding`：用户有道绑定、API Key 和 active/revoked 状态。
   - `user_memories`：用户明确维护的输出偏好，按用户和类型唯一。
   - `answer_feedbacks`：回答反馈，按用户和消息唯一，记录评分与固定原因。
-- 外部写：有道云笔记 CLI 同步/写入、LLM（OpenAI/Anthropic/DeepSeek 等）、Embedding（OpenAI/Ark）、Reranker（Cohere/Jina/SiliconFlow）、搜索（Bocha/Bing/Serper/Tavily/SearXNG/custom）、阿里云 NLS ASR、SMTP 邮件、MinIO 对象写入、MySQL/Redis/Milvus 持久化。每次任务按实际调用计数。
+- 外部写：有道云笔记 CLI 同步/写入、LLM（OpenAI/Anthropic/DeepSeek 等）、Embedding（OpenAI/Ark）、Reranker（Cohere/Jina/SiliconFlow）、搜索（Bocha/Bing/Serper/Tavily/SearXNG/custom）、阿里云 NLS ASR、SMTP 邮件、MinIO 对象写入、MySQL/Redis/Qdrant 持久化。每次任务按实际调用计数。
 - 敏感数据：密码哈希、Token、API Key、加密密钥、有道凭据、邮箱凭据、对象存储密钥、用户资料和知识内容。凭据不得进入仓库、日志、快照或提交信息。
 
 ## 5. 未决问题

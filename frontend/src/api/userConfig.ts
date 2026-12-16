@@ -183,7 +183,7 @@ export async function deleteEmbeddingConfig(
   return res.data;
 }
 
-// 删除 Embedding 配置并清除用户的 Milvus Collection
+// 删除 Embedding 配置并清除用户的 Qdrant Collection
 export async function deleteEmbeddingAndCollection(
   id: number
 ): Promise<{ code: number; message?: string }> {

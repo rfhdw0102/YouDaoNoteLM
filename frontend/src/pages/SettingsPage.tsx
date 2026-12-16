@@ -608,7 +608,7 @@ export default function SettingsPage() {
     }
   };
 
-  // 确认删除向量配置（包含删除 Milvus Collection）
+  // 确认删除向量配置（包含删除 Qdrant Collection）
   const handleConfirmDeleteEmbedding = async () => {
     if (!deleteConfirmId) return;
 

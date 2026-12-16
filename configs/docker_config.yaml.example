@@ -50,10 +50,15 @@ email:
   password: ""                            # 由 EMAIL_PASSWORD 环境变量覆盖
   from: "2129905621@qq.com"
 
-# Milvus 向量数据库配置
-milvus:
-  host: "milvus"
-  port: 19530
+# 向量存储：Qdrant 是唯一向量库（Dense cosine，每用户一个 Collection）
+# 历史 Milvus 数据不会自动迁移，升级后需要重新导入知识源。
+vector_store:
+  backend: "qdrant"  # 可留空或为 qdrant
+  qdrant:
+    host: "qdrant"  # 可由 QDRANT_HOST 环境变量覆盖
+    port: 6334  # 可由 QDRANT_PORT 环境变量覆盖
+    api_key: ""  # 由 QDRANT_API_KEY 环境变量覆盖；仓库 Compose 内部端点保持为空
+    use_tls: false  # 远程端点必须启用，可由 QDRANT_USE_TLS 覆盖
 
 # 安全配置（API Key 加密密钥，必须 32 字节）
 security:
