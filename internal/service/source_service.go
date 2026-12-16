@@ -77,7 +77,7 @@ func (s *sourceService) Delete(id uint) error {
 		return err
 	}
 
-	// 删除 Milvus 中的向量数据
+	// 删除向量库中的向量数据
 	if s.ingestionSvc != nil && source.Vectorized {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()

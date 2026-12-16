@@ -50,20 +50,15 @@ email:
   password: "your_email_password"
   from: "your_email@qq.com"
 
-# 向量存储：milvus（默认，Dense + BM25 + RRF）或 qdrant（第一阶段 Dense-only）
-# 切换后端不会迁移已有向量数据，需要重新导入知识源。
+# 向量存储：Qdrant 是唯一向量库（Dense cosine，每用户一个 Collection）
+# 历史 Milvus 数据不会自动迁移，升级后需要重新导入知识源。
 vector_store:
-  backend: "milvus"
+  backend: "qdrant"
   qdrant:
     host: "localhost"
     port: 6334
     api_key: ""  # 本地可留空；远程必须通过 QDRANT_API_KEY 环境变量注入
     use_tls: false  # 远程端点（尤其携带 API Key）必须设为 true
-
-# Milvus 向量数据库配置（backend=milvus 时必填）
-milvus:
-  host: "localhost"
-  port: 19530
 
 # CORS 配置
 cors:

@@ -5,7 +5,7 @@
 - Base：`4871975262479c48c7d7e13c7d944af4ad02880e`（最新 `origin/wzw/develop`，fetch 成功）
 - Merge target：`wzw/develop`
 - 档位：完整（跨模块、公共架构边界、SPEC 变更）
-- 状态：🟡 待验收（1 项非阻塞缺口）
+- 状态：历史记录，已被 T-003 取代；T-003 起 Qdrant 为唯一/默认向量库，Milvus 实现与运行时已移除，历史数据需重新导入
 - 详细计划：`.plan/T-002.md`（任务分支记录，合并后转写）
 
 ## AC 与验收映射
@@ -13,24 +13,24 @@
 | AC | 验收 | 证据 |
 | --- | --- | --- |
 | AC-01 | 业务层不直接依赖 Milvus SDK，统一通过 VectorStore 契约 | 代码依赖检查、工厂测试 |
-| AC-02 | 保留 Milvus，新增 Qdrant，配置选择，默认 Milvus | 工厂测试、配置测试、示例 |
+| AC-02 | T-002 时新增 Qdrant 与配置选择（T-003 起仅 Qdrant，默认 Qdrant） | 工厂测试、配置测试、示例 |
 | AC-03 | Qdrant 使用官方 Eino indexer/retriever，不实现向量算法 | import 与 go.mod 证据 |
 | AC-04 | 每用户 Collection、source 删除、用户删除、Metadata/ID 兼容 | Qdrant 适配单元测试 |
-| AC-05 | Qdrant Dense-only 与 Milvus Hybrid 差异明确 | SPEC、README、CHANGELOG |
+| AC-05 | Qdrant Dense-only 与历史 Milvus Hybrid 能力差异明确 | SPEC、README、CHANGELOG |
 | AC-06 | 配置、Compose、README、SPEC、CHANGELOG 同步 | 文件 diff、Compose 静态检查 |
 | AC-07 | 无外部服务测试覆盖选择、适配、删除、失败路径 | `go test ./...` |
 | AC-08 | 必需验证、本地提交、不推送/合并/部署 | 命令结果与提交 SHA |
 
 ## 实现记录
 
-- 新增 `rag.VectorStore` 薄接口与 `NewVectorStore` 工厂；空 backend 默认 Milvus，未知值 fail-fast。
-- `internal/rag/eino_indexer.go` 保留 Milvus Dense HNSW + BM25 Function + RRF Hybrid。
+- 新增 `rag.VectorStore` 薄接口与 `NewVectorStore` 工厂；T-002 时空 backend 默认 Milvus、未知值 fail-fast（T-003 起仅 Qdrant，空 backend 默认 Qdrant）。
+- `internal/rag/eino_indexer.go` 在 T-002 中保留 Milvus Dense HNSW + BM25 Function + RRF Hybrid（该文件及 Milvus 实现已在 T-003 删除）。
 - `internal/rag/eino_qdrant.go` 直接使用官方 Qdrant indexer/retriever；每用户 `user_<id>_chunks` Collection，cosine Dense-only。
 - Qdrant 点 ID 由 user/source/parent/child 确定性映射为 UUID；Metadata JSON 规范化并注入 user_id，检索时展开官方组件的 `metadata` 子对象。
 - source 删除使用 `metadata.source_id + metadata.user_id` 双条件；用户删除先检查 Collection，再删除并清理缓存。
 - 业务入库服务仅依赖 `VectorStore`；RAG 检索 wrapper 不引用后端 SDK。
 - 新增 `vector_store.backend` 与 `vector_store.qdrant` 配置，支持 `VECTOR_STORE_BACKEND`、`QDRANT_HOST`、`QDRANT_PORT`、`QDRANT_API_KEY`。
-- Qdrant 使用 Compose `qdrant` profile，默认服务集合不变；显式选择 Qdrant 服务避免同时启动 Milvus 依赖。
+- T-002 中 Qdrant 使用 Compose `qdrant` profile；T-003 起 Qdrant 默认启用，Milvus/etcd/milvus-minio 服务与卷已删除。
 - 官方依赖版本：indexer/retriever `v0.0.0-20261130133737-03db0f5c5bdf`，go-client `v1.15.2`。
 
 ## AC 证据索引
@@ -70,7 +70,7 @@
 ## 终审修复（N7，2026-12-16）
 
 - 收紧 Collection 归属判断：仅接受旧版精确名 `user_<id>_chunks` 或严格版本名 `^user_<id>_chunks_[0-9a-f]{12}_[1-9][0-9]*$`；版本名统一补零为 12 位十六进制。
-- Qdrant/Milvus 的 `DropUserCollection` 与 `DeleteBySourceID` 均复用该判断，不再按宽泛前缀匹配。
+- Qdrant 的 `DropUserCollection` 与 `DeleteBySourceID` 复用该判断，不再按宽泛前缀匹配；T-002 的 Milvus 实现已在 T-003 删除。
 - 负向测试覆盖 `user_7_chunks_archive`、`user_7_chunks_x` 及其他用户 ID，并断言 Drop/Delete 不会触碰这些 Collection。
 - 验证：变更 Go 文件 gofmt；`go vet ./...`、`go test -count=1 ./...`、`go build -o server ./cmd/server`、Compose 静态检查、`git diff --check` 均通过。
 
@@ -78,7 +78,7 @@
 
 | 类型 | 项目 | 原因 | 影响 | 开发可以做什么 | 阻塞后续 |
 | --- | --- | --- | --- | --- | --- |
-| 🔴 未测试 | 真实 Qdrant/Milvus 集成 | 任务明确禁止真实外部操作 | 真实服务兼容性 | 独立授权后验证建集合、写入、过滤检索、删除 | 否 |
+| 🔴 未测试 | 真实 Qdrant 集成 | 任务明确禁止真实外部操作 | 真实服务兼容性 | 独立授权后验证建集合、写入、过滤检索、删除 | 否 |
 
 ## 验证结果
 
@@ -95,7 +95,7 @@
 | `git diff --check` | 通过 |
 | `git diff --staged --check` | 通过 |
 
-未启动任何服务，未调用真实 Milvus/Qdrant，未修改生产配置，未迁移数据。
+未启动任何服务，未调用真实 Qdrant，未修改生产配置，未迁移数据。
 
 ## 审查修复验证结果
 

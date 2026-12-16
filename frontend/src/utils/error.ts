@@ -260,7 +260,7 @@ const CHAT_ERROR_PATTERNS: Array<[RegExp, string]> = [
   // 向量/RAG 相关
   [/vector/i, '知识库检索异常，请稍后重试'],
   [/embedding/i, '向量化处理失败，请稍后重试'],
-  [/milvus/i, '知识库服务异常，请稍后重试'],
+  [/qdrant/i, '知识库服务异常，请稍后重试'],
   [/collection.*not.*exist/i, '知识库未初始化，请先导入资料'],
 
   // 数据库相关

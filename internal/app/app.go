@@ -388,11 +388,8 @@ func (a *App) initDependencies() {
 // initIngestionService 初始化入库服务
 // 从数据库读取用户的 Embedding 配置，创建 EmbedderProvider 和 EinoIndexerWrapper
 func (a *App) initIngestionService(sourceRepo repository.SourceRepository, configSvc service.ConfigService) rag.IngestionService {
-	ctx, cancel := vectorStoreInitContext()
-	defer cancel()
-
-	// 创建后端无关的 VectorStore，入库与检索共享连接及用户缓存
-	store, err := rag.NewVectorStore(ctx, rag.VectorStoreConfig{Backend: a.cfg.VectorStore.Backend, MilvusAddress: a.cfg.Milvus.GetAddress(),
+	// 创建 Qdrant VectorStore，入库与检索共享连接及用户缓存
+	store, err := rag.NewVectorStore(rag.VectorStoreConfig{
 		QdrantHost: a.cfg.VectorStore.Qdrant.Host, QdrantPort: a.cfg.VectorStore.Qdrant.Port,
 		QdrantAPIKey: a.cfg.VectorStore.Qdrant.APIKey, QdrantUseTLS: a.cfg.VectorStore.Qdrant.UseTLS,
 	})

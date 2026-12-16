@@ -73,6 +73,9 @@ func Load(configPath string) (*Config, error) {
 		config.External.Bocha.APIKey = val
 	}
 	if val := os.Getenv("VECTOR_STORE_BACKEND"); val != "" {
+		if val != VectorStoreQdrant {
+			return nil, fmt.Errorf("配置校验失败: VECTOR_STORE_BACKEND 仅支持 qdrant，Milvus 后端已移除")
+		}
 		config.VectorStore.Backend = val
 	}
 	if val := os.Getenv("QDRANT_HOST"); val != "" {

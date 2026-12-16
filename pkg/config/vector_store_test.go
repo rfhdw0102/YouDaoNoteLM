@@ -14,8 +14,7 @@ func validConfig() *Config {
 			Redis: RedisConfig{Host: "redis", Port: 6379},
 		},
 		JWT: JWTConfig{Secret: "test"}, Log: LogConfig{Filename: "test.log"},
-		Email:  EmailConfig{Host: "smtp", Port: 587, Username: "test", Password: "test"},
-		Milvus: MilvusConfig{Host: "milvus", Port: 19530},
+		Email: EmailConfig{Host: "smtp", Port: 587, Username: "test", Password: "test"},
 		External: ExternalConfig{
 			MarkItDown: MarkItDownConfig{URL: "http://markitdown"},
 			MinIO:      MinIOConfig{Endpoint: "minio:9000", AccessKey: "test", SecretKey: "test", Bucket: "test"},
@@ -29,7 +28,7 @@ func TestDockerExampleInternalQdrantStartsWithoutAPIKey(t *testing.T) {
 		"MYSQL_PASSWORD": "fictional", "REDIS_PASSWORD": "fictional", "JWT_SECRET": "fictional",
 		"EMAIL_PASSWORD": "fictional", "ENCRYPTION_KEY": "12345678901234567890123456789012",
 		"MINIO_ACCESS_KEY": "fictional", "MINIO_SECRET_KEY": "fictional",
-		"VECTOR_STORE_BACKEND": "qdrant", "QDRANT_API_KEY": "", "QDRANT_USE_TLS": "false",
+		"QDRANT_API_KEY": "", "QDRANT_USE_TLS": "false",
 	} {
 		t.Setenv(key, value)
 	}
@@ -48,18 +47,35 @@ func TestDockerExampleInternalQdrantStartsWithoutAPIKey(t *testing.T) {
 	if cfg.VectorStore.Qdrant.Host != "qdrant" || cfg.VectorStore.Qdrant.APIKey != "" {
 		t.Fatalf("unexpected internal Qdrant config: %+v", cfg.VectorStore.Qdrant)
 	}
+	if cfg.VectorStore.Backend != "" && cfg.VectorStore.Backend != VectorStoreQdrant {
+		t.Fatalf("example config must not select a non-Qdrant backend: %q", cfg.VectorStore.Backend)
+	}
 }
 
 func TestVectorStoreConfigValidation(t *testing.T) {
 	cfg := validConfig()
+	cfg.VectorStore = VectorStoreConfig{Qdrant: QdrantConfig{Host: "qdrant", Port: 6334}}
 	if err := cfg.Validate(); err != nil {
-		t.Fatalf("default Milvus config: %v", err)
+		t.Fatalf("empty backend defaults to Qdrant: %v", err)
 	}
-	cfg.VectorStore = VectorStoreConfig{Backend: VectorStoreQdrant, Qdrant: QdrantConfig{Host: "qdrant", Port: 6334}}
-	cfg.Milvus = MilvusConfig{}
+	cfg.VectorStore.Backend = VectorStoreQdrant
 	if err := cfg.Validate(); err != nil {
-		t.Fatalf("Qdrant must not require Milvus: %v", err)
+		t.Fatalf("explicit qdrant backend: %v", err)
 	}
+	cfg.VectorStore.Backend = "milvus"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("milvus backend must be rejected now that it has been removed")
+	}
+	cfg.VectorStore.Backend = "unknown"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected unsupported backend error")
+	}
+	cfg.VectorStore.Backend = VectorStoreQdrant
+	cfg.VectorStore.Qdrant.Host = ""
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected missing Qdrant host error")
+	}
+	cfg.VectorStore.Qdrant.Host = "qdrant"
 	cfg.VectorStore.Qdrant.APIKey = "fictional"
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("remote API key without TLS must fail fast")
@@ -77,9 +93,5 @@ func TestVectorStoreConfigValidation(t *testing.T) {
 	cfg.VectorStore.Qdrant.Port = 0
 	if err := cfg.Validate(); err == nil {
 		t.Fatal("expected missing Qdrant port error")
-	}
-	cfg.VectorStore.Backend = "unknown"
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("expected unsupported backend error")
 	}
 }

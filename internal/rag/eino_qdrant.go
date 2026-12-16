@@ -162,7 +162,7 @@ func (s *qdrantVectorStore) Store(ctx context.Context, userID uint, docs []*sche
 	if len(docs) == 0 {
 		return fmt.Errorf("没有可写入的文档")
 	}
-	if err := prepareDocuments(userID, docs, true); err != nil {
+	if err := prepareDocuments(userID, docs); err != nil {
 		return err
 	}
 	idx, err := s.getIndexerLocked(ctx, userID, emb, spec)

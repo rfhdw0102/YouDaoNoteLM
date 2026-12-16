@@ -12,7 +12,7 @@ type RAGRetriever interface {
 // RetrieveRequest 检索请求
 type RetrieveRequest struct {
 	Query       string    // 改写后的查询文本
-	UserID      uint      // 用户 ID（定位 Milvus collection）
+	UserID      uint      // 用户 ID（定位用户的 Qdrant Collection）
 	SourceIDs   []uint    // 限定的资料来源范围
 	TopK        int       // 最终返回数量，默认 5
 	QueryVector []float32 // 预计算的查询向量（可选）

@@ -12,20 +12,14 @@ import (
 	"github.com/google/uuid"
 )
 
-const (
-	VectorStoreMilvus    = "milvus"
-	VectorStoreQdrant    = "qdrant"
-	vectorStoreBatchSize = 10
-)
+const vectorStoreBatchSize = 10
 
-// VectorStoreConfig 选择后端及其连接配置。
+// VectorStoreConfig 是 Qdrant 唯一向量库的连接配置。
 type VectorStoreConfig struct {
-	Backend       string
-	MilvusAddress string
-	QdrantHost    string
-	QdrantPort    int
-	QdrantAPIKey  string
-	QdrantUseTLS  bool
+	QdrantHost   string
+	QdrantPort   int
+	QdrantAPIKey string
+	QdrantUseTLS bool
 }
 
 type userLockContextKey struct{}
@@ -81,16 +75,9 @@ type VectorStore interface {
 	LockUserContext(ctx context.Context, userID uint) (context.Context, func())
 }
 
-// NewVectorStore 创建后端适配器。空值保持原有 Milvus 部署约定。
-func NewVectorStore(ctx context.Context, cfg VectorStoreConfig) (VectorStore, error) {
-	switch cfg.Backend {
-	case "", VectorStoreMilvus:
-		return newMilvusVectorStore(ctx, cfg.MilvusAddress)
-	case VectorStoreQdrant:
-		return newQdrantVectorStore(cfg)
-	default:
-		return nil, fmt.Errorf("不支持的 vector_store.backend: %q", cfg.Backend)
-	}
+// NewVectorStore 创建 Qdrant 向量存储适配器（Qdrant 为唯一向量库）。
+func NewVectorStore(cfg VectorStoreConfig) (VectorStore, error) {
+	return newQdrantVectorStore(cfg)
 }
 
 // resolveEmbeddingDimension 在可选 Dimensions 缺省时从实际 Embedding 输出确定维度。
@@ -132,8 +119,8 @@ func isUserCollection(userID uint, collection string) bool {
 	return pattern.MatchString(collection)
 }
 
-// prepareDocuments 生成确定 ID，并把 Metadata 规范化为 Qdrant 支持的类型。
-func prepareDocuments(userID uint, docs []*schema.Document, qdrantIDs bool) error {
+// prepareDocuments 生成确定性 UUID ID，并把 Metadata 规范化为 Qdrant 支持的类型。
+func prepareDocuments(userID uint, docs []*schema.Document) error {
 	for _, doc := range docs {
 		if doc == nil {
 			return fmt.Errorf("文档不能为 nil")
@@ -146,23 +133,17 @@ func prepareDocuments(userID uint, docs []*schema.Document, qdrantIDs bool) erro
 		childIndex, _ := numericInt(doc.MetaData["child_index"])
 		key := fmt.Sprintf("%d_%d_%d_%d", userID, sourceID, parentBlockID, childIndex)
 		if doc.ID == "" {
-			if qdrantIDs {
-				doc.ID = uuid.NewSHA1(uuid.NameSpaceOID, []byte(key)).String()
-			} else {
-				doc.ID = key
-			}
+			doc.ID = uuid.NewSHA1(uuid.NameSpaceOID, []byte(key)).String()
 		}
-		if qdrantIDs {
-			doc.MetaData["user_id"] = userID
-			if _, err := uuid.Parse(doc.ID); err != nil {
-				return fmt.Errorf("Qdrant 文档 ID 必须为 UUID: %w", err)
-			}
-			normalized, err := normalizeMetadata(doc.MetaData)
-			if err != nil {
-				return fmt.Errorf("规范化 Metadata 失败: %w", err)
-			}
-			doc.MetaData = normalized
+		doc.MetaData["user_id"] = userID
+		if _, err := uuid.Parse(doc.ID); err != nil {
+			return fmt.Errorf("Qdrant 文档 ID 必须为 UUID: %w", err)
 		}
+		normalized, err := normalizeMetadata(doc.MetaData)
+		if err != nil {
+			return fmt.Errorf("规范化 Metadata 失败: %w", err)
+		}
+		doc.MetaData = normalized
 	}
 	return nil
 }

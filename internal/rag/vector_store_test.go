@@ -71,24 +71,19 @@ func testQdrantStore() *qdrantVectorStore {
 	}
 }
 
-func TestNewVectorStoreSelection(t *testing.T) {
-	if _, err := NewVectorStore(context.Background(), VectorStoreConfig{Backend: "unknown"}); err == nil {
-		t.Fatal("expected unsupported backend error")
+func TestNewVectorStoreRequiresValidQdrantConfig(t *testing.T) {
+	if _, err := NewVectorStore(VectorStoreConfig{}); err == nil {
+		t.Fatal("expected invalid Qdrant config error when host/port missing")
 	}
-	if _, err := NewVectorStore(context.Background(), VectorStoreConfig{Backend: VectorStoreQdrant}); err == nil {
-		t.Fatal("expected invalid Qdrant config error")
+	if _, err := NewVectorStore(VectorStoreConfig{QdrantHost: "localhost"}); err == nil {
+		t.Fatal("expected invalid Qdrant config error when port missing")
 	}
-	if _, err := NewVectorStore(context.Background(), VectorStoreConfig{}); err == nil {
-		t.Fatal("empty backend must default to Milvus and reject empty address")
-	}
-	if _, err := NewVectorStore(context.Background(), VectorStoreConfig{
-		Backend: VectorStoreQdrant, QdrantHost: "qdrant.example.invalid", QdrantPort: 6334, QdrantAPIKey: "fictional",
+	if _, err := NewVectorStore(VectorStoreConfig{
+		QdrantHost: "qdrant.example.invalid", QdrantPort: 6334, QdrantAPIKey: "fictional",
 	}); err == nil {
 		t.Fatal("remote API key without TLS must fail fast at factory boundary")
 	}
-	store, err := NewVectorStore(context.Background(), VectorStoreConfig{
-		Backend: VectorStoreQdrant, QdrantHost: "localhost", QdrantPort: 6334,
-	})
+	store, err := NewVectorStore(VectorStoreConfig{QdrantHost: "localhost", QdrantPort: 6334})
 	if err != nil {
 		t.Fatalf("create lazy Qdrant client: %v", err)
 	}
@@ -102,7 +97,7 @@ func TestPrepareDocumentsQdrantIDAndIntegerPayload(t *testing.T) {
 		"source_id": uint(3), "parent_block_id": uint(9), "child_index": 2,
 		"chapter_path": []any{"章", "节"},
 	}}}
-	if err := prepareDocuments(7, docs, true); err != nil {
+	if err := prepareDocuments(7, docs); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := uuid.Parse(docs[0].ID); err != nil {
@@ -123,27 +118,17 @@ func TestPrepareDocumentsQdrantIDAndIntegerPayload(t *testing.T) {
 	}
 	firstID := docs[0].ID
 	other := []*schema.Document{{MetaData: map[string]any{"source_id": uint(3), "parent_block_id": uint(9), "child_index": 2}}}
-	if err := prepareDocuments(7, other, true); err != nil || other[0].ID != firstID {
+	if err := prepareDocuments(7, other); err != nil || other[0].ID != firstID {
 		t.Fatalf("IDs must be deterministic: %q %q %v", firstID, other[0].ID, err)
 	}
-	if err := prepareDocuments(7, []*schema.Document{{ID: "not-a-uuid"}}, true); err == nil {
+	if err := prepareDocuments(7, []*schema.Document{{ID: "not-a-uuid"}}); err == nil {
 		t.Fatal("expected invalid explicit UUID error")
 	}
-	if err := prepareDocuments(7, []*schema.Document{{MetaData: map[string]any{"bad": make(chan int)}}}, true); err == nil {
+	if err := prepareDocuments(7, []*schema.Document{{MetaData: map[string]any{"bad": make(chan int)}}}); err == nil {
 		t.Fatal("expected unsupported metadata error before official component conversion")
 	}
-	if err := prepareDocuments(7, []*schema.Document{{MetaData: map[string]any{"source_id": 1.5}}}, true); err == nil {
+	if err := prepareDocuments(7, []*schema.Document{{MetaData: map[string]any{"source_id": 1.5}}}); err == nil {
 		t.Fatal("expected fractional source ID error")
-	}
-}
-
-func TestPrepareDocumentsMilvusID(t *testing.T) {
-	doc := &schema.Document{MetaData: map[string]any{"source_id": uint(3), "parent_block_id": uint(9), "child_index": 2}}
-	if err := prepareDocuments(7, []*schema.Document{doc}, false); err != nil {
-		t.Fatal(err)
-	}
-	if doc.ID != "7_3_9_2" {
-		t.Fatalf("legacy Milvus ID changed: %q", doc.ID)
 	}
 }
 

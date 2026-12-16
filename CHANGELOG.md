@@ -4,9 +4,9 @@
 
 ## 2026-12-16
 
-- 向量存储改为 Eino 可插拔适配：业务通过 `rag.VectorStore` 访问，默认保留 Milvus Dense + BM25 + RRF Hybrid。
-- 新增可选 Qdrant 后端，直接使用 Eino 官方 indexer/retriever；第一阶段仅 Dense cosine，每用户 Collection，支持按 source 删除与用户数据删除。
-- 新增 `vector_store` 配置、Qdrant Compose profile 与环境变量示例；切换后端不迁移数据，需要重新导入。
+- 向量存储通过 `rag.VectorStore` 访问；Qdrant 是唯一/默认实现，Milvus SDK、适配器、配置与 Compose 服务（含 etcd、milvus-minio）已移除。
+- Qdrant 直接使用 Eino 官方 indexer/retriever；采用 Dense cosine，每用户 Collection，支持按 source 删除与用户数据删除。
+- 更新 `vector_store` 配置与环境变量示例；默认 Compose 启动 Qdrant。历史 Milvus 数据不会自动迁移，升级后必须重新导入知识源。
 - 修复 Qdrant 整数 Metadata 过滤、TLS 强制、写入可见性、幂等删除、Embedding 配置缓存失效与跨用户锁；向量库初始化失败降级为 RAG 不可用而不终止应用。
 - Compose 内部 Qdrant 默认无 API Key；Collection 按 Embedding 配置与维度版本化，完整入库与删除协调，可选维度改为实际探测，reimport 明确报告不可用，并淘汰旧组件缓存。
 
