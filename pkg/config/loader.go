@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/viper"
@@ -70,6 +71,32 @@ func Load(configPath string) (*Config, error) {
 	}
 	if val := os.Getenv("BOCHA_API_KEY"); val != "" {
 		config.External.Bocha.APIKey = val
+	}
+	if val := os.Getenv("VECTOR_STORE_BACKEND"); val != "" {
+		if val != VectorStoreQdrant {
+			return nil, fmt.Errorf("配置校验失败: VECTOR_STORE_BACKEND 仅支持 qdrant，Milvus 后端已移除")
+		}
+		config.VectorStore.Backend = val
+	}
+	if val := os.Getenv("QDRANT_HOST"); val != "" {
+		config.VectorStore.Qdrant.Host = val
+	}
+	if val := os.Getenv("QDRANT_PORT"); val != "" {
+		port, err := strconv.Atoi(val)
+		if err != nil {
+			return nil, fmt.Errorf("QDRANT_PORT 无效: %w", err)
+		}
+		config.VectorStore.Qdrant.Port = port
+	}
+	if val := os.Getenv("QDRANT_USE_TLS"); val != "" {
+		useTLS, err := strconv.ParseBool(val)
+		if err != nil {
+			return nil, fmt.Errorf("QDRANT_USE_TLS 无效: %w", err)
+		}
+		config.VectorStore.Qdrant.UseTLS = useTLS
+	}
+	if val := os.Getenv("QDRANT_API_KEY"); val != "" {
+		config.VectorStore.Qdrant.APIKey = val
 	}
 	// 设置默认发件人地址
 	if config.Email.From == "" {

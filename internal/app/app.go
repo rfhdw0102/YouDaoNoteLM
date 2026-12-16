@@ -21,10 +21,12 @@ import (
 	"YoudaoNoteLm/pkg/logger"
 	"YoudaoNoteLm/pkg/utils"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -50,10 +52,22 @@ type App struct {
 	router       *api.Router
 	server       *http.Server
 	ragRetriever rag.RAGRetriever
+	vectorStore  rag.VectorStore
 }
 
-func milvusInitContext() (context.Context, context.CancelFunc) {
+func vectorStoreInitContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 10*time.Second)
+}
+
+// newEmbeddingSpec 用配置内容哈希作为缓存身份，密钥不进入缓存键明文。
+func newEmbeddingSpec(cfg *entity.UserConfig, embedder embedding.Embedder) rag.EmbeddingSpec {
+	spec := rag.EmbeddingSpec{Embedder: embedder}
+	if cfg.Dimensions != nil {
+		spec.Dimension = *cfg.Dimensions
+	}
+	identity := strings.Join([]string{cfg.Provider, cfg.APIURL, cfg.Model, cfg.APIKey, cfg.ExtraConfig}, "\x00")
+	spec.Identity = fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))
+	return spec
 }
 
 // NewApp 创建应用。
@@ -258,19 +272,23 @@ func (a *App) initDependencies() {
 
 	// 创建 RAGRetriever
 	parentBlockRepo := repository.NewParentBlockRepository(a.mysqlDB)
-	retrieverEmbedderProvider := func(ctx context.Context, userID uint) (embedding.Embedder, error) {
+	retrieverEmbedderProvider := func(ctx context.Context, userID uint) (rag.EmbeddingSpec, error) {
 		cfg, err := configSvc.GetUserConfig(userID, "embedding")
 		if err != nil {
-			return nil, fmt.Errorf("获取 Embedding 配置失败: %w", err)
+			return rag.EmbeddingSpec{}, fmt.Errorf("获取 Embedding 配置失败: %w", err)
 		}
 		if cfg == nil {
-			return nil, bizerrors.ErrEmbeddingNotConfigured
+			return rag.EmbeddingSpec{}, bizerrors.ErrEmbeddingNotConfigured
 		}
-		return rag.NewEmbedderFromConfig(ctx, cfg)
+		embedder, err := rag.NewEmbedderFromConfig(ctx, cfg)
+		if err != nil {
+			return rag.EmbeddingSpec{}, err
+		}
+		return newEmbeddingSpec(cfg, embedder), nil
 	}
 
 	// 创建 EinoRetrieverWrapper 用于检索
-	retrieverCtx, retrieverCancel := milvusInitContext()
+	retrieverCtx, retrieverCancel := vectorStoreInitContext()
 	defer retrieverCancel()
 
 	// 创建 RerankerProvider：通过 ConfigService 动态获取用户的 Reranker 配置
@@ -278,9 +296,10 @@ func (a *App) initDependencies() {
 		return configSvc.GetRerankerService(userID)
 	}
 
-	ragRetriever, err := rag.NewEinoRetrieverWrapper(
+	var ragRetriever rag.RAGRetriever
+	ragRetriever, err = rag.NewEinoRetrieverWrapper(
 		retrieverCtx,
-		a.cfg.Milvus.GetAddress(),
+		a.vectorStore,
 		parentBlockRepo,
 		sourceRepo,
 		retrieverEmbedderProvider,
@@ -288,10 +307,13 @@ func (a *App) initDependencies() {
 		rerankerProvider,
 	)
 	if err != nil {
-		logger.Fatal("EinoRetrieverWrapper 初始化失败", zap.Error(err))
+		logger.Warn("RAG retriever unavailable, non-RAG features continue", zap.Error(err))
+		a.ragRetriever = rag.NewUnavailableRetriever(err)
+	} else {
+		a.ragRetriever = ragRetriever
 	}
-	a.ragRetriever = ragRetriever
-	logger.Info("RAGRetriever 初始化成功")
+	ragRetriever = a.ragRetriever
+	logger.Info("RAGRetriever 初始化完成")
 
 	// 创建用户配置服务
 	userCfgSvc := service.NewUserConfigService(userConfigRepo, llmConfigRepo, configSvc, a.cfg.Security.EncryptionKey)
@@ -366,38 +388,35 @@ func (a *App) initDependencies() {
 // initIngestionService 初始化入库服务
 // 从数据库读取用户的 Embedding 配置，创建 EmbedderProvider 和 EinoIndexerWrapper
 func (a *App) initIngestionService(sourceRepo repository.SourceRepository, configSvc service.ConfigService) rag.IngestionService {
-	ctx, cancel := milvusInitContext()
-	defer cancel()
-
-	// 创建 EinoIndexerWrapper
-	einoIndexer, err := rag.NewEinoIndexerWrapper(ctx, a.cfg.Milvus.GetAddress())
+	// 创建 Qdrant VectorStore，入库与检索共享连接及用户缓存
+	store, err := rag.NewVectorStore(rag.VectorStoreConfig{
+		QdrantHost: a.cfg.VectorStore.Qdrant.Host, QdrantPort: a.cfg.VectorStore.Qdrant.Port,
+		QdrantAPIKey: a.cfg.VectorStore.Qdrant.APIKey, QdrantUseTLS: a.cfg.VectorStore.Qdrant.UseTLS,
+	})
 	if err != nil {
-		logger.Warn("init eino indexer failed", zap.Error(err))
+		logger.Warn("init vector store failed, RAG features disabled", zap.Error(err))
+		a.vectorStore = rag.NewUnavailableVectorStore(err)
 		return nil
 	}
+	a.vectorStore = store
 
-	// 创建 EmbedderProvider：通过 ConfigService 创建
-	embedderProvider := func(ctx context.Context, userID uint) (embedding.Embedder, int, error) {
+	embedderProvider := func(ctx context.Context, userID uint) (rag.EmbeddingSpec, error) {
 		cfg, err := configSvc.GetUserConfig(userID, "embedding")
 		if err != nil {
-			return nil, 0, fmt.Errorf("获取 Embedding 配置失败: %w", err)
+			return rag.EmbeddingSpec{}, fmt.Errorf("获取 Embedding 配置失败: %w", err)
 		}
 		if cfg == nil {
-			return nil, 0, bizerrors.ErrEmbeddingNotConfigured
+			return rag.EmbeddingSpec{}, bizerrors.ErrEmbeddingNotConfigured
 		}
 		embedder, err := rag.NewEmbedderFromConfig(ctx, cfg)
 		if err != nil {
-			return nil, 0, err
+			return rag.EmbeddingSpec{}, err
 		}
-		vectorDim := 0
-		if cfg.Dimensions != nil {
-			vectorDim = *cfg.Dimensions
-		}
-		return embedder, vectorDim, nil
+		return newEmbeddingSpec(cfg, embedder), nil
 	}
 
 	parentRepo := repository.NewParentBlockRepository(a.mysqlDB)
-	ingestionSvc := rag.NewIngestionService(sourceRepo, parentRepo, embedderProvider, einoIndexer)
+	ingestionSvc := rag.NewIngestionService(sourceRepo, parentRepo, embedderProvider, a.vectorStore)
 	logger.Info("IngestionService 初始化成功")
 	return ingestionSvc
 }

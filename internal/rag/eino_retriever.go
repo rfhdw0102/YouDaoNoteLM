@@ -4,186 +4,75 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 
 	"YoudaoNoteLm/internal/model/entity"
 	"YoudaoNoteLm/internal/repository"
 	"YoudaoNoteLm/internal/service/external/reranker"
 	"YoudaoNoteLm/pkg/logger"
 
-	milvus2 "github.com/cloudwego/eino-ext/components/retriever/milvus2"
-	"github.com/cloudwego/eino-ext/components/retriever/milvus2/search_mode"
-	"github.com/cloudwego/eino/components/embedding"
-	"github.com/cloudwego/eino/schema"
-	"github.com/milvus-io/milvus/client/v2/milvusclient"
 	"go.uber.org/zap"
 )
 
 // retrieverEmbedderProvider 根据 userID 获取用于检索的 Embedder
-type retrieverEmbedderProvider func(ctx context.Context, userID uint) (embedding.Embedder, error)
+type retrieverEmbedderProvider func(ctx context.Context, userID uint) (EmbeddingSpec, error)
 
-// einoRetrieverFactory Retriever 工厂，缓存用户专属的 Retriever 实例
-type einoRetrieverFactory struct {
-	clientConfig *milvusclient.ClientConfig
-	retrievers   map[uint]*milvus2.Retriever
-}
-
-// newEinoRetrieverFactory 创建 Retriever 工厂
-func newEinoRetrieverFactory(address string) *einoRetrieverFactory {
-	return &einoRetrieverFactory{
-		clientConfig: &milvusclient.ClientConfig{
-			Address: address,
-		},
-		retrievers: make(map[uint]*milvus2.Retriever),
-	}
-}
-
-// getRetriever 获取用户的 Retriever 实例（懒加载 + 缓存）
-func (f *einoRetrieverFactory) getRetriever(ctx context.Context, userID uint, embedder embedding.Embedder, topK int) (*milvus2.Retriever, error) {
-	if r, ok := f.retrievers[userID]; ok {
-		return r, nil
-	}
-
-	collectionName := userCollectionName(userID)
-	logger.Info("[EinoRetriever] 创建 Retriever",
-		zap.Uint("userID", userID),
-		zap.String("collection", collectionName),
-	)
-
-	// 创建 Hybrid 搜索模式：dense + sparse(BM25) 融合
-	hybridMode := search_mode.NewHybrid(
-		milvusclient.NewRRFReranker().WithK(60),
-		&search_mode.SubRequest{
-			VectorField: "vector",
-			VectorType:  milvus2.DenseVector,
-			TopK:        20,
-			MetricType:  milvus2.COSINE,
-			SearchParams: map[string]string{
-				"ef": "200",
-			},
-		},
-		&search_mode.SubRequest{
-			VectorField: "sparse_vector",
-			VectorType:  milvus2.SparseVector,
-			TopK:        20,
-			MetricType:  milvus2.BM25,
-		},
-	)
-
-	r, err := milvus2.NewRetriever(ctx, &milvus2.RetrieverConfig{
-		ClientConfig: f.clientConfig,
-		Collection:   collectionName,
-		TopK:         topK,
-		SearchMode:   hybridMode,
-		Embedding:    embedder,
-		OutputFields: []string{"content", "metadata"},
-	})
-	if err != nil {
-		logger.Error("[EinoRetriever] 创建 Retriever 失败",
-			zap.Uint("userID", userID),
-			zap.Error(err),
-		)
-		return nil, fmt.Errorf("创建 Retriever 失败: %w", err)
-	}
-
-	f.retrievers[userID] = r
-	return r, nil
-}
-
-// retrieverRerankerProvider 根据 userID 获取用于检索的 Reranker
 type retrieverRerankerProvider func(ctx context.Context, userID uint) (reranker.RerankerService, error)
 
-// EinoRetrieverWrapper 封装 eino Retriever，适配现有的 RAGRetriever 接口
+// EinoRetrieverWrapper 通过 VectorStore 契约执行检索，不依赖后端 SDK。
 type EinoRetrieverWrapper struct {
-	factory          *einoRetrieverFactory
+	store            VectorStore
 	parentBlockRepo  repository.ParentBlockRepository
 	sourceRepo       repository.SourceRepository
 	embedderProvider retrieverEmbedderProvider
-	rerankerProvider retrieverRerankerProvider // 动态获取 Reranker 配置
-	fallbackReranker *einoReranker             // Score Reranker 作为保底
+	rerankerProvider retrieverRerankerProvider
+	fallbackReranker *einoReranker
 	topK             int
 }
 
-// NewEinoRetrieverWrapper 创建 EinoRetrieverWrapper
+// NewEinoRetrieverWrapper 创建后端无关的 RAG 检索适配器。
 func NewEinoRetrieverWrapper(
 	ctx context.Context,
-	address string,
+	store VectorStore,
 	parentBlockRepo repository.ParentBlockRepository,
 	sourceRepo repository.SourceRepository,
 	embedderProvider retrieverEmbedderProvider,
 	topK int,
 	rerankerProvider retrieverRerankerProvider,
 ) (*EinoRetrieverWrapper, error) {
+	if store == nil {
+		return nil, fmt.Errorf("vector store 不能为空")
+	}
 	if topK <= 0 {
 		topK = defaultTopK
 	}
-
-	// Score Reranker 作为保底策略
 	fallbackReranker, err := newEinoReranker(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("创建 fallback reranker 失败: %w", err)
 	}
-
 	return &EinoRetrieverWrapper{
-		factory:          newEinoRetrieverFactory(address),
-		parentBlockRepo:  parentBlockRepo,
-		sourceRepo:       sourceRepo,
-		embedderProvider: embedderProvider,
-		rerankerProvider: rerankerProvider,
-		fallbackReranker: fallbackReranker,
-		topK:             topK,
+		store: store, parentBlockRepo: parentBlockRepo, sourceRepo: sourceRepo,
+		embedderProvider: embedderProvider, rerankerProvider: rerankerProvider,
+		fallbackReranker: fallbackReranker, topK: topK,
 	}, nil
 }
 
-// Retrieve 执行 RAG 检索
+// Retrieve 执行 RAG 检索。
 func (r *EinoRetrieverWrapper) Retrieve(ctx context.Context, req *RetrieveRequest) ([]*RetrieveResult, error) {
+	if req == nil {
+		return nil, fmt.Errorf("检索请求不能为空")
+	}
 	topK := r.topK
 	if req.TopK > 0 {
 		topK = req.TopK
 	}
-
-	// 1. 获取 Embedder
-	embedder, err := r.embedderProvider(ctx, req.UserID)
+	spec, err := r.embedderProvider(ctx, req.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("获取 embedder 失败: %w", err)
 	}
-
-	// 2. 获取 Retriever，候选数为 topK*2 用于 rerank
-	retriever, err := r.factory.getRetriever(ctx, req.UserID, embedder, topK*2)
+	docs, err := r.store.Retrieve(ctx, req.UserID, req.Query, spec.Embedder, spec, topK*2, req.SourceIDs)
 	if err != nil {
 		return nil, err
 	}
-
-	// 3. 构建 sourceIDs 过滤条件
-	filter := ""
-	if len(req.SourceIDs) > 0 {
-		ids := make([]string, len(req.SourceIDs))
-		for i, id := range req.SourceIDs {
-			ids[i] = fmt.Sprintf("%d", id)
-		}
-		filter = fmt.Sprintf("metadata[\"source_id\"] in [%s]", strings.Join(ids, ","))
-	}
-
-	// 4. 执行 Milvus Hybrid 检索
-	var docs []*schema.Document
-	if filter != "" {
-		docs, err = retriever.Retrieve(ctx, req.Query, milvus2.WithFilter(filter))
-	} else {
-		docs, err = retriever.Retrieve(ctx, req.Query)
-	}
-	if err != nil {
-		logger.Error("[EinoRetriever] 检索失败",
-			zap.String("query", req.Query),
-			zap.String("filter", filter),
-			zap.Error(err),
-		)
-		return nil, fmt.Errorf("检索失败: %w", err)
-	}
-	logger.Info("[EinoRetriever] 检索完成",
-		zap.String("query", req.Query),
-		zap.Int("docCount", len(docs)),
-	)
-
 	// 5. 转换为 RetrieveResult
 	candidates := make([]*RetrieveResult, 0, len(docs))
 	for _, doc := range docs {
@@ -191,10 +80,10 @@ func (r *EinoRetrieverWrapper) Retrieve(ctx context.Context, req *RetrieveReques
 			Content: doc.Content,
 			Score:   float32(doc.Score()),
 		}
-		if sourceID, ok := doc.MetaData["source_id"].(float64); ok {
-			result.SourceID = uint(sourceID)
+		if id, ok := numericUint(doc.MetaData["source_id"]); ok {
+			result.SourceID = id
 		}
-		if parentBlockID, ok := doc.MetaData["parent_block_id"].(float64); ok {
+		if parentBlockID, ok := numericInt(doc.MetaData["parent_block_id"]); ok {
 			result.ParentBlockID = int64(parentBlockID)
 		}
 		if chunkType, ok := doc.MetaData["chunk_type"].(string); ok {

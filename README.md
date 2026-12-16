@@ -5,10 +5,10 @@
 ![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Milvus](https://img.shields.io/badge/Milvus-向量数据库-00A6FB?logo=milvus&logoColor=white)
+![Qdrant](https://img.shields.io/badge/Qdrant-向量数据库-DC244C?logo=qdrant&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-YouDaoNoteLM 是一个 NotebookLM 风格的全栈知识问答应用：将你的有道云笔记（或本地文件、网页、音频）导入为知识源，通过向量检索 + 大模型生成（RAG）实现精准问答、异步内容生成（思维导图 / PPT / 测验 / 笔记）和流式对话。用户可维护跨会话输出偏好，并对已保存回答提交分类点赞/点踩反馈；前端 React + Vite，后端 Go + Gin，向量库 Milvus，对象存储 MinIO，全部通过 Docker Compose 一键拉起。
+YouDaoNoteLM 是一个 NotebookLM 风格的全栈知识问答应用：将你的有道云笔记（或本地文件、网页、音频）导入为知识源，通过向量检索 + 大模型生成（RAG）实现精准问答、异步内容生成（思维导图 / PPT / 测验 / 笔记）和流式对话。用户可维护跨会话输出偏好，并对已保存回答提交分类点赞/点踩反馈；前端 React + Vite，后端 Go + Gin，向量库使用 Qdrant（唯一/默认），对象存储 MinIO，全部通过 Docker Compose 一键拉起。
 
 ---
 ## 📋 一、项目总体介绍
@@ -18,7 +18,7 @@ YouDaoNoteLM 是一个 NotebookLM 风格的全栈知识问答应用：将你的�
 | 能力 | 说明 |
 |------|------|
 | 📥 **多源知识导入** | 有道云笔记批量同步、本地文件（PDF / Word / PPT / TXT，经 MarkItDown 转 Markdown）、网页 URL、音频（阿里云 ASR 转写） |
-| 🔍 **RAG 检索与协同对话** | 基于 Milvus 向量库 + Eino 编排，支持父子分块、语义分块、重排序、SSE 流式输出，以及主 Agent 协调搜索与生成子 Agent |
+| 🔍 **RAG 检索与协同对话** | 基于 Qdrant 向量库 + Eino 编排，支持父子分块、语义分块、重排序、SSE 流式输出，以及主 Agent 协调搜索与生成子 Agent |
 | 🎨 **异步内容生成与导出** | 思维导图、PPT（支持导出 HTML / docx）、测验、AI 笔记；生成任务支持排队、进度状态、取消、历史查看与结果回填 |
 | 🧠 **跨会话输出偏好** | 用户可在设置中维护默认语言、回答篇幅、回答方式、输出格式、生成风格和通用偏好；当前请求始终优先于已保存偏好 |
 | 👍 **回答质量反馈** | 对已保存的 Chat 助手回答点赞/点踩并选择固定原因；可修改或撤回，刷新会话后保留当前状态 |
@@ -38,12 +38,12 @@ YouDaoNoteLM 是一个 NotebookLM 风格的全栈知识问答应用：将你的�
 |----|------|
 | 前端 | React 19 + TypeScript + Vite 8 + Tailwind CSS 4 + Zustand + React Router 7 |
 | 后端 | Go 1.25 + Gin + GORM + Viper + Zap |
-| 数据库 | MySQL 8.0（业务）+ Redis 7（缓存 / 会话）+ Milvus（向量） |
+| 数据库 | MySQL 8.0（业务）+ Redis 7（缓存 / 会话）+ Qdrant（向量） |
 | 对象存储 | MinIO |
-| AI 编排 | CloudWeGo Eino + eino-ext（Milvus indexer / retriever、Ark / OpenAI embedding、OpenAI / Anthropic LLM） |
+| AI 编排 | CloudWeGo Eino + eino-ext（官方 Qdrant indexer / retriever、Ark / OpenAI embedding、OpenAI / Anthropic LLM） |
 | 文档转换 | MarkItDown（FastAPI 微服务，docx / pptx / pdf → Markdown） |
 | 音频转写 | 阿里云 NLS ASR + ffmpeg |
-| 容器化 | Docker Compose（8 个服务）+ Nginx 反向代理 |
+| 容器化 | Docker Compose（6 个服务）+ Nginx 反向代理 |
 
 ### 🏗️ 服务架构
 
@@ -53,12 +53,26 @@ YouDaoNoteLM 是一个 NotebookLM 风格的全栈知识问答应用：将你的�
 | **mysql** | youdaonotelm-mysql | 业务数据库 | 3306（不暴露） |
 | **redis** | youdaonotelm-redis | 缓存 / 会话 / Token 黑名单 | 6379（不暴露） |
 | **minio** | youdaonotelm-minio | 对象存储（附件、音频、头像） | 9000 / 9001 |
-| **etcd** | youdaonotelm-etcd | Milvus 依赖 | 2379（不暴露） |
-| **milvus-minio** | youdaonotelm-milvus-minio | Milvus 内部存储 | 9000（不暴露） |
-| **milvus** | youdaonotelm-milvus | 向量数据库 | 19530（不暴露） |
+| **qdrant** | youdaonotelm-qdrant | 唯一向量库 | 6334（不暴露） |
 | **markitdown** | youdaonotelm-markitdown | 文档转 Markdown | 8085 |
 
 > 容器内部：Nginx 监听 `8080`，反向代理 `/api/` 到 Go 后端的 `8081`，前端静态文件由 Nginx 直接提供。
+
+#### 向量存储
+
+- Qdrant 是唯一/默认向量库，直接使用 Eino 官方 Qdrant indexer/retriever；采用 Dense cosine 检索，不具备历史 Milvus 后端的 BM25 sparse 检索与 RRF 融合能力。
+- 历史 Milvus 数据不会自动迁移到 Qdrant，也不存在自动迁移工具；升级后必须重新导入知识源。
+- 配置见 `configs/config.yaml.example` 或 `configs/docker_config.yaml.example` 的 `vector_store`；`backend` 只能留空或设为 `qdrant`。Compose 默认启动 Qdrant，无需 profile。仓库 Compose 内部 Qdrant 默认不配置 API Key，依赖容器网络隔离；远程端点设 `use_tls: true`（或 `QDRANT_USE_TLS=true`），远程携带 API Key 却关闭 TLS 会启动失败。
+- Qdrant 写入后读取确认全部点可见才将知识源标为 ready；可见性确认失败会使入库失败重试，不会提前标记成功。
+- 向量库初始化失败时应用仍可启动，但入库/检索返回明确不可用错误、reimport 返回未初始化错误；Embedding 配置或维度变化会使该用户的组件缓存自动失效。
+- Collection 按 Embedding identity + dimension 版本化，不同向量空间不会混用；配置变更后新检索/写入只使用当前版本，旧版本保留供显式清理，用户删除会清理全部版本并重置资料的向量化状态，随后可重新导入。Dimensions 留空时从首次实际 Embedding 输出确定维度；完整入库与删除按用户串行协调。
+
+```bash
+# 默认 Compose 已包含 Qdrant；仓库 Compose 内部端点不设置 QDRANT_API_KEY
+docker compose up -d
+```
+
+Qdrant gRPC 端口 `6334` 仅在容器网络内使用，默认不暴露到宿主机。
 
 ---
 
@@ -133,7 +147,7 @@ youdaonotelm/                     # 部署根目录
 - **Go** ≥ 1.25
 - **Node.js** ≥ 20（用于构建前端）
 - **Python** ≥ 3.11（MarkItDown 服务，可选）
-- **Docker** + docker compose v2（运行依赖服务：MySQL / Redis / MinIO / Milvus）
+- **Docker** + docker compose v2（运行依赖服务：MySQL / Redis / MinIO / Qdrant）
 - 系统需安装 `ffmpeg`（音频处理）
 - 本地直接运行 Go 后端还需安装 `youdaonote` CLI；Docker 镜像会在构建时自动安装
 
@@ -189,7 +203,7 @@ cp configs/config.yaml.example configs/config.yaml
 # 本地开发用 configs/config.yaml；docker 部署用 configs/docker_config.yaml
 
 # 3. （本地直接运行 Go 后端，跳过镜像构建）启动依赖服务
-docker compose up -d mysql redis minio etcd milvus-minio milvus markitdown
+docker compose up -d mysql redis minio qdrant markitdown
 
 # 4. 构建前端
 cd frontend
@@ -347,7 +361,7 @@ docker compose logs --tail=50 mysql   # 查看数据库是否就绪
 常见原因：
 - `encryption_key` 不是 32 字节
 - MySQL / Redis 密码与 `.env` 不一致
-- Milvus 未就绪 → 重启 app：`docker compose restart app`
+- Qdrant 未就绪 → 查看 qdrant 状态并在恢复后重启 app：`docker compose ps qdrant` / `docker compose restart app`
 
 </details>
 
