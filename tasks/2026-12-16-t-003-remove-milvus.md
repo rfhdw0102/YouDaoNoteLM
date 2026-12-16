@@ -6,8 +6,9 @@
 - Depends：T-002 `c204472`
 - Merge target：`wzw/develop`
 - 档位：完整（跨模块、架构边界、SPEC 与部署配置变更）
-- 状态：🟡 待验收（1 项非阻塞缺口）
+- 状态：🟡 待验收（真实 Qdrant 集成与全栈 E2E 已验证并修复 1 个元数据展平缺陷；无阻塞缺口）
 - 详细计划：`.plan/T-003.md`
+- 真实集成/E2E 证据：`tasks/2026-12-16-t-003-real-integration-e2e.md`
 
 ## AC 与验收映射
 
@@ -64,14 +65,27 @@
 - Compose、示例环境变量：无 etcd、milvus-minio、milvus 服务、卷或 `MILVUS_*` 变量。
 - 文档与示例仅保留“历史 Milvus 数据不自动迁移、需重新导入”及“Milvus 已移除”的说明；没有“仍保留/可切换/默认 Milvus”的当前行为描述。
 
+## 真实 Qdrant 集成与全栈 E2E（2026-12-16 补验）
+
+在 Owner 授权的隔离临时环境中完成真实 Qdrant 集成（独立 `qdrant/qdrant:v1.15.2` 容器 + 确定性 fake Embedder）与全栈 API E2E（临时 Compose project `t003e2e`：app、MySQL、Redis、MinIO、MarkItDown、Qdrant，本地确定性 mock OpenAI/LLM 替换外部 AI），未启动 Milvus/etcd/milvus-minio、未使用真实凭据/外部 AI 服务、未产生费用。完整命令、端口、结果、清理与未验证边界见 `tasks/2026-12-16-t-003-real-integration-e2e.md`。
+
+- 发现并修复 1 个功能缺陷：官方 eino Qdrant Retriever 返回的 `metadata` 实际是 `map[string]*qdrant.Value`，原 `flattenQdrantMetadata`（仅处理 `map[string]any`）从未生效，导致检索结果 `source_id`/`parent_block_id` 等丢失。已在 `internal/rag/vector_store.go` 兼容 `*qdrant.Value` 并递归转换，新增回归测试 `TestQdrantRetrieveFlattensProtobufPayloadValues`。
+- 新增可复用集成测试 `internal/rag/vector_store_qdrant_integration_test.go`（`//go:build integration` 且需 `QDRANT_INTEGRATION_TEST=1` 显式启用；默认 `go test` 不编译/不运行）。
+- E2E 通过真实 HTTP API 完成注册/登录（Redis 验证码与滑块）、Embedding/LLM 配置、Markdown 导入、source ready+vectorized、Qdrant 点与整数 payload、RAG SSE（`search_knowledge` tool_call、tool_result、`done` 引用含 `source_id`/`parent_block_id`/`source_name`/`chunk_content`/`score`）、删除 source 后 Qdrant 点归零且 MySQL alive `parent_blocks` 为 0（软删除）。
+- 补验后重新执行：gofmt（变更文件）、`go vet ./...`、`go test -count=1 ./...`、真实 Qdrant integration test、`go build`、Compose 静态检查、`git diff --check` 均通过。
+- 本轮清理仅移除本轮创建的 `t003e2e` Compose 容器/卷/网络、独立 Qdrant 容器、宿主 mock 进程与本地临时镜像；无 t003 残留。
+
 ## 缺口
 
 | 类型 | 项目 | 原因 | 影响 | 开发可以做什么 | 阻塞后续 |
 | --- | --- | --- | --- | --- | --- |
-| 🔴 未测试 | 真实 Qdrant 集成 | 任务明确禁止真实外部操作 | 真实服务兼容性 | 独立授权后验证建集合、写入、过滤检索、删除 | 否 |
+| 🔴 无 | — | — | — | — | — |
+
+未验证边界（非阻塞）：真实外部 AI/Embedding/搜索/邮件服务未调用（E2E 用本地 mock）；仓库默认 app/markitdown 镜像全量构建与原始 `docker-compose.yml` 运行路径未执行（仅静态校验）；前端 UI、音频/ASR、有道 CLI、网页 URL 导入、DropUserCollection HTTP 路径、Reranker 路径未端到端验证（DropUserCollection 仅集成测试直接覆盖）。
 
 ## 提交与推送
 
 - 提交信息：`refactor(T-003): ...`，正文含 `Unverified` 与 Co-Authored-By。
 - SHA：`ef5390481db19987ae943be9f19659b03cd98697`（本地提交，未推送）
+- 补验提交：`1faab3c`（`test(T-003): verify real Qdrant integration and full-stack API E2E`，本地提交，未推送）
 - 推送：未推送。合并：未合并。部署：未部署。
