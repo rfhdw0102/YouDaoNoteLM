@@ -154,3 +154,11 @@ frontend/test-screenshots/
 /configs/docker_config.yaml
 /chat_Agent.md
 /rag.md
+
+# 个人 AI 开发流程文档（不公开；owner 本地保留）
+/AGENTS.md
+/SPEC.md
+/TASK.md
+/project-conventions.md
+/CHANGELOG.md
+/tasks/
