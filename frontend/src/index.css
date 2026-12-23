@@ -154,6 +154,11 @@ body {
   min-width: 1280px;
 }
 
+/* 认证页在窄屏与移动端允许上下堆叠，不再受桌面最小宽度约束 */
+body:has(.auth-shell) {
+  min-width: 0;
+}
+
 #root {
   min-height: 100vh;
 }

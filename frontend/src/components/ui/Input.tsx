@@ -59,10 +59,12 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             <button
               type="button"
               onClick={() => setShow((s) => !s)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary transition-colors flex items-center justify-center rd:text-rd-muted rd:hover:text-rd-ink"
-              aria-label={show ? '隐藏' : '显示'}
+              aria-label={show ? '隐藏密码' : '显示密码'}
+              aria-pressed={show}
+              title={show ? '隐藏密码' : '显示密码'}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md flex items-center justify-center text-text-muted hover:text-text-primary transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rd:text-rd-muted rd:hover:text-rd-ink rd:focus-visible:outline-rd-blue"
             >
-              {show ? <EyeOff size={18} /> : <Eye size={18} />}
+              {show ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
             </button>
           )}
         </div>

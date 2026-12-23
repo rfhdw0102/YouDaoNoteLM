@@ -25,7 +25,6 @@ export default function LoginPage() {
   const accountDisabled = searchParams.get('reason') === 'disabled';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>(accountDisabled ? '' : '');
   const [errorKind, setErrorKind] = useState<AuthErrorKind>(accountDisabled ? 'disabled' : 'none');
@@ -75,15 +74,9 @@ export default function LoginPage() {
         <Input label="邮箱" type="email" placeholder="you@example.com" icon={<Mail size={16} />}
           autoComplete="username"
           value={email} onChange={(e) => { setEmail(e.target.value); if (errorKind === 'invalid') { setError(''); setErrorKind('none'); } }} />
-        <div className="relative">
-          <Input label="密码" type={showPassword ? 'text' : 'password'} placeholder="输入密码" icon={<Lock size={16} />}
-            autoComplete="current-password"
-            value={password} onChange={(e) => { setPassword(e.target.value); if (errorKind === 'invalid') { setError(''); setErrorKind('none'); } }} />
-          <button type="button" onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-[34px] text-rd-muted hover:text-rd-ink transition-colors cursor-pointer text-[11.5px]">
-            {showPassword ? '隐藏' : '显示'}
-          </button>
-        </div>
+        <Input label="密码" type="password" placeholder="输入密码" icon={<Lock size={16} />}
+          autoComplete="current-password"
+          value={password} onChange={(e) => { setPassword(e.target.value); if (errorKind === 'invalid') { setError(''); setErrorKind('none'); } }} />
 
         {error && (
           <motion.p
