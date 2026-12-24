@@ -1,6 +1,6 @@
 # CI/CD 工作流配置
 # 作用：自动化测试、构建和代码质量检查
-# 触发条件：仅当 Pull Request 合并到 develop 分支时触发
+# 触发条件：当 Pull Request 合并到 develop 或 main 分支时触发
 
 name: CI
 
@@ -10,9 +10,9 @@ on:
   push:
     branches: [ develop ]
 
-  # 当创建 PR 目标是 develop 分支时触发（用于预检查）
+  # 当创建 PR 目标是 develop 或 main 分支时触发（用于预检查）
   pull_request:
-    branches: [ develop ]
+    branches: [ develop, main ]
 
 # 工作流权限设置
 permissions:
@@ -158,3 +158,27 @@ jobs:
           if grep -rn "TODO\|FIXME\|HACK" --include="*.go" .; then
             echo "Found TODO/FIXME comments - consider addressing them"
           fi
+
+  # 第四阶段：前端构建检查
+  frontend-build:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Build frontend
+        run: npm run build
+        working-directory: frontend
