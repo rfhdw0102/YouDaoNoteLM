@@ -5,6 +5,9 @@
 | 编号 | 任务 | 类型 | 档位 | 状态 | 依赖 | AC | 提交 | 未关闭项 | 证据/任务文件 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | T-001 | 采用 AI 开发框架并建立项目文档基线 | 治理/文档 | 完整 | 🟡 待验收 | 无 | AC-01～AC-04 | `c723f9e`（本地未推送） | 无（1 项非阻塞：真实 API 行为未验证） | [tasks/2026-12-14-t-001-ai-dev-framework.md](tasks/2026-12-14-t-001-ai-dev-framework.md) |
+| T-002 | Eino 可插拔向量存储 | refactor/架构 | 完整 | 历史记录（被 T-003 取代） | 无 | AC-01～AC-08 | `c204472`（分支 `wzw/refactor/claude/t-002-eino-vector-store`，PR #24 合入 `wzw/develop`） | 无 | [tasks/2026-12-16-t-002-eino-vector-store.md](tasks/2026-12-16-t-002-eino-vector-store.md) |
+| T-003 | 移除 Milvus，Qdrant 成为唯一向量库 | refactor/架构 | 完整 | 🟡 待验收 | T-002 | AC-01～AC-08 | `ef53904`…`b8c563d`（PR #24 合入 `wzw/develop`） | 无 | [tasks/2026-12-16-t-003-remove-milvus.md](tasks/2026-12-16-t-003-remove-milvus.md)、[tasks/2026-12-16-t-003-real-integration-e2e.md](tasks/2026-12-16-t-003-real-integration-e2e.md) |
+| T-004 | CI 门禁覆盖 main PR 与基线回填 | 治理/交付基线 | 完整 | 🟡 待验收 | 无 | AC-01～AC-04 | `b36056b`（已本地合并到 `wzw/develop`，未推送）；实现 PR #28 合并提交 `9a268d4` | 无（1 项非阻塞：本地治理提交未推送） | [tasks/2026-12-24-t-004-ci-gate.md](tasks/2026-12-24-t-004-ci-gate.md) |
 
 ## 状态
 
