@@ -9,14 +9,14 @@ import AuthStory from '../components/auth/AuthStory';
  */
 export default function AuthLayout() {
   return (
-    <div className="rd auth-shell min-h-screen grid grid-cols-1 xl:grid-cols-[1.05fr_0.95fr] bg-rd-sheet text-rd-ink">
+    <div className="rd auth-shell min-h-screen grid grid-cols-1 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] bg-rd-sheet text-rd-ink">
       <AuthStory />
       <section className="grid place-items-center border-t border-rd-line px-5 py-10 sm:px-9 lg:py-12 xl:border-t-0">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full max-w-[350px]"
+          className="w-full max-w-[360px]"
         >
           <Outlet />
         </motion.div>
