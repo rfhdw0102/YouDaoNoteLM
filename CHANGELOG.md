@@ -2,6 +2,11 @@
 
 记录 `SPEC.md` 和权威文档基线的变化；任务级细节见 `TASK.md` 与 `tasks/`。
 
+## 2026-12-24
+
+- CI 门禁扩展到目标分支为 `main` 的 Pull Request（此前仅 `develop`），并新增 `Frontend Build` job（Node 20，`frontend/` 下 `npm ci` + `npm run build`）；`push` 触发保持仅 `develop`。合入 `main` 后 CD 仍部署 staging；`main` 未启用分支保护。
+- 记录 T-004：将上述 CI 门禁与分支基线回填到 `SPEC.md`、`TASK.md` 与任务证据。
+
 ## 2026-12-16
 
 - 向量存储通过 `rag.VectorStore` 访问；Qdrant 是唯一/默认实现，Milvus SDK、适配器、配置与 Compose 服务（含 etcd、milvus-minio）已移除。

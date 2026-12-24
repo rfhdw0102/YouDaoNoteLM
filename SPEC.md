@@ -1,7 +1,7 @@
 # YouDaoNoteLM 规格
 
 - 状态：当前基线
-- 更新时间：2026-12-16
+- 更新时间：2026-12-24
 - 变更记录：`CHANGELOG.md`
 - 产品文档：`docs/PRD.md`
 - 采用画像：独立开发 + 多 Agent 协作
@@ -71,6 +71,7 @@
 - 可用性与恢复：主要服务配置健康检查和重启策略；CD 保存旧镜像引用并在启动失败时尝试回滚。仓库尚未声明正式 RTO/RPO 和备份恢复流程。
 - 失败与回滚：外部结果未知时停止后续自动写入和重试；CD 以旧镜像回滚应用和 MarkItDown；数据库与对象存储回滚方案待运行决策确认。
 - 部署入口：GitHub Actions `cd.yml`，当前触发器引用 `develop`/`main`，目标为 `staging`；与本地 `wzw/develop` 分支规则的衔接待确认。
+- CI 门禁：GitHub Actions `ci.yml` 在 push 到 `develop`、以及 PR 目标分支为 `develop` 或 `main` 时触发；包含 `Lint and Test`（`go test -v -race`）、`Build Application`（`go build`）、`Code Quality Report`（`go vet`/格式/TODO 检查）与 `Frontend Build`（Node 20，`frontend/` 下 `npm ci && npm run build`）。`main` 当前未启用分支保护，CI 结果不自动阻断合并（见 T-004）。
 - 运行手册：沿用 `README.md` 的部署与日常运维章节，不另建重复手册。
 - 向量存储契约：Qdrant 是唯一/默认向量库；`vector_store.backend` 仅允许留空或 `qdrant`，其他值 fail-fast。适配层负责每用户 Collection、按 source 删除、删除用户数据、Metadata 展开/兼容和文档 ID 转换。Qdrant 直接使用 Eino 官方 indexer/retriever 组件；ID Metadata 保持整数 payload 以匹配 source 过滤/删除条件，写入后确认全部点可见才允许 source 进入 ready。
 - 配置与降级：Qdrant 支持 `use_tls`；远程端点携带 API Key 而未启用 TLS 时 fail-fast，仓库 Compose 内部端点默认不配置 API Key 并依赖容器网络隔离。向量库初始化失败不终止非 RAG 功能，RAG 操作返回明确不可用错误且 reimport 返回未初始化错误；组件缓存键包含用户、Embedding 配置内容哈希与维度，每个用户仅保留当前配置组件，Collection 不存在时 source 删除幂等成功且用户删除仍清理缓存；组件创建使用每用户锁，不持全局锁执行网络调用。
