@@ -13,7 +13,7 @@ export default function AuthLayout() {
     <div className="rd auth-shell relative grid min-h-screen grid-cols-1 overflow-hidden bg-rd-canvas text-rd-ink xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
       <AuroraBackground />
       <AuthStory />
-      <section className="auth-form-side relative z-10 border-t border-rd-line px-5 py-10 sm:px-9 xl:border-t-0">
+      <section className="auth-form-side relative z-10 flex flex-col items-center justify-center border-t border-rd-line px-5 py-10 sm:px-9 xl:border-t-0">
         <div className="auth-form-glow pointer-events-none absolute" aria-hidden="true" />
         <motion.div
           initial={{ opacity: 0, y: 12 }}
