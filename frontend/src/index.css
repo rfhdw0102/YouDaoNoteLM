@@ -589,10 +589,16 @@ textarea:focus-visible {
 }
 
 .auth-form-side {
-  place-items: center;
-  padding: 96px 48px 72px;
+  padding: 96px 48px 48px;
   background: linear-gradient(90deg, transparent 0%, var(--auth-scrim) 65%, var(--auth-scrim-strong) 94%);
   overflow: hidden;
+}
+
+.auth-form-wrap {
+  min-height: min(640px, calc(100vh - 96px - 48px));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .auth-muted {
@@ -700,8 +706,7 @@ textarea:focus-visible {
 
 @media (max-width: 1279px) {
   .auth-form-side {
-    place-items: center;
-    padding: 56px 24px 72px;
+    padding: 56px 24px 48px;
     background: linear-gradient(180deg, transparent 0%, var(--auth-scrim) 40%, var(--auth-scrim-strong) 100%);
   }
 
@@ -719,7 +724,11 @@ textarea:focus-visible {
   }
 
   .auth-form-side {
-    padding: 40px 20px 64px;
+    padding: 40px 20px 48px;
+  }
+
+  .auth-form-wrap {
+    min-height: 0;
   }
 
   .auth-form-glow {
