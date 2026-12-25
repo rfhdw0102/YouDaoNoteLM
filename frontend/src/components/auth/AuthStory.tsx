@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { BookOpen, FileText, FileSpreadsheet, NotebookPen, type LucideIcon } from 'lucide-react';
+import { FileText, FileSpreadsheet, NotebookPen, type LucideIcon } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
 interface StorySource {
@@ -55,9 +55,9 @@ const STORY_SOURCES: StorySource[] = [
 
 /** 每张卡的固定散开位：位移 + 旋转。 */
 const POSE = [
-  { x: -4, y: 6, r: -7 },
-  { x: 132, y: 72, r: 4 },
-  { x: 34, y: 158, r: -2.5 },
+  { x: -4, y: 14, r: -7 },
+  { x: 132, y: 118, r: 4 },
+  { x: 34, y: 238, r: -2.5 },
 ];
 
 /** 登录左侧品牌叙事 + 浮动卡牌式来源展示（点击切换当前卡）。 */
@@ -93,7 +93,8 @@ export default function AuthStory() {
         }}
       />
 
-      <div className="relative mx-auto flex w-full max-w-[660px] flex-col">
+      <div className="auth-story-inner relative mx-auto flex w-full max-w-[660px] flex-col">
+        <div className="auth-story-head">
         <motion.button
           type="button"
           onClick={() => navigate('/')}
@@ -103,9 +104,7 @@ export default function AuthStory() {
           className="mb-7 flex w-fit cursor-pointer items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-rd-blue"
           aria-label="回到首页"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-rd-blue text-white shadow-[0_2px_8px_rgba(26,115,232,0.28)]">
-            <BookOpen size={17} />
-          </span>
+          <img src="/brand-logo.png" alt="" className="h-10 w-10 flex-none object-contain" />
           <span className="font-display text-[17px] font-bold tracking-[-0.01em] text-rd-ink">YoudaoNoteLM</span>
         </motion.button>
 
@@ -127,12 +126,13 @@ export default function AuthStory() {
         >
           把 PDF、网页与笔记放在一起，让每个回答都能回到原文。
         </motion.p>
+        </div>
 
         {/* 浮动卡牌舞台：三张卡同台叠放，点击切换当前卡 */}
         <div
           role="tablist"
           aria-label="示例来源，点击切换"
-          className="relative h-[470px] w-full max-w-[660px]"
+          className="auth-story-stage relative h-[470px] w-full max-w-[660px]"
         >
           {STORY_SOURCES.map((source, index) => {
             const front = active === index;
@@ -212,7 +212,7 @@ export default function AuthStory() {
           })}
 
           {/* 圆点指示器与提示保留在卡牌 stage 内，归属左侧 hero */}
-          <div className="absolute bottom-2 left-[4px] flex gap-2">
+          <div className="absolute bottom-3 left-[4px] flex gap-2">
             {STORY_SOURCES.map((source, index) => (
               <button
                 key={source.id}
@@ -226,7 +226,7 @@ export default function AuthStory() {
               />
             ))}
           </div>
-          <span aria-hidden className="auth-muted absolute bottom-2 right-0 text-[10.5px] opacity-70">
+          <span aria-hidden className="auth-muted absolute bottom-3 right-0 text-[10.5px] opacity-70">
             点击卡片切换
           </span>
         </div>
