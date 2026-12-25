@@ -9,13 +9,10 @@ import { getErrorMessage } from '../utils/error';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import Input from '../components/ui/Input';
-import ResearchComposer from '../components/ui/ResearchComposer';
 import StatePanel from '../components/ui/StatePanel';
 import SkeletonCard from '../components/ui/SkeletonCard';
 import NotebookCard from '../components/home/NotebookCard';
 import ContinueResearchCard from '../components/home/ContinueResearchCard';
-
-const QUICK_PROMPTS = ['精读一篇论文', '整理会议纪要', '做一份阅读测验'];
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -25,10 +22,6 @@ export default function HomePage() {
   useEffect(() => {
     fetchNotebooks().catch(() => setLoadError(true));
   }, [fetchNotebooks]);
-
-  // Composer
-  const [draft, setDraft] = useState('');
-  const composerRef = useRef<HTMLTextAreaElement>(null);
 
   // Modals / menu
   const [showNewModal, setShowNewModal] = useState(false);
@@ -77,21 +70,6 @@ export default function HomePage() {
     }
   };
 
-  const handleComposerSend = () => {
-    const q = draft.trim();
-    if (!q) return;
-    // 有匹配笔记本则进入最近的一个；否则新建并预填问题摘要（不新增后端接口）
-    const matched = notebooks.find((n) => n.name.toLowerCase().includes(q.toLowerCase()))
-      || [...notebooks].sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt))[0];
-    if (matched) {
-      navigate(`/notebook/${matched.id}`);
-    } else {
-      setNewName(q.slice(0, 24));
-      setShowNewModal(true);
-    }
-    setDraft('');
-  };
-
   const handleOpenMenu = (e: React.MouseEvent, notebookId: string) => {
     e.stopPropagation();
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -120,42 +98,6 @@ export default function HomePage() {
   return (
     <div className="rd h-full overflow-y-auto bg-rd-canvas text-rd-ink">
       <div className="max-w-[1320px] mx-auto px-10 py-[34px]">
-
-        {/* 研究起点 */}
-        <section className="max-w-[820px] mx-auto text-center mb-[34px]">
-          <div className="rd-eyebrow">Research start</div>
-          <h1 className="font-display text-[30px] leading-tight tracking-[-0.025em] font-bold text-rd-ink mt-2 mb-1.5">
-            今天想弄懂点什么？
-          </h1>
-          <p className="text-sm text-rd-ink-2 mb-4">从一份资料或一个问题开始。</p>
-          <div className="text-left">
-            <ResearchComposer
-              ref={composerRef}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleComposerSend(); }
-              }}
-              onSend={handleComposerSend}
-              placeholder="提问，或把 PDF、链接、笔记拖进来"
-              scopeLabel="全部笔记本"
-              attachLabel="添加资料"
-              onAttach={() => { setNewName(''); setShowNewModal(true); }}
-              onScopeClick={() => navigate('/')}
-            />
-          </div>
-          <div className="flex justify-center gap-2 flex-wrap mt-3">
-            {QUICK_PROMPTS.map((p) => (
-              <button
-                key={p}
-                onClick={() => composerRef.current?.focus()}
-                className="text-[11.5px] text-rd-muted border border-rd-line rounded-full px-2.5 py-[5px] bg-rd-sheet/60 hover:text-rd-blue hover:border-rd-blue/40 transition-colors cursor-pointer"
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-        </section>
 
         {/* 继续研究 */}
         {recent.length > 0 && !loadingFirst && (
