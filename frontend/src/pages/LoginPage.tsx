@@ -84,7 +84,7 @@ export default function LoginPage() {
         <p className="text-[14px] text-rd-ink-2">登录你的 YoudaoNoteLM 账户</p>
       </header>
 
-      <form onSubmit={handleSubmit} className="space-y-7">
+      <form onSubmit={handleSubmit} className="space-y-9">
         <div>
           <label htmlFor="email" className="mb-[7px] block text-[13px] font-medium text-rd-ink-2">邮箱</label>
           <Input id="email" type="email" placeholder="you@example.com" icon={<Mail size={16} />}
@@ -128,13 +128,13 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <div className="auth-foot mt-8 border-t border-rd-line/70 pt-6 text-center">
+      <div className="auth-foot mt-10 border-t border-rd-line/70 pt-7 text-center">
         <p className="mb-0 text-[12.5px] text-rd-ink-2">
           还没有账户？ <Link to="/register" className="auth-link font-semibold transition-colors hover:underline">立即注册</Link>
         </p>
       </div>
 
-      <div className="auth-muted mt-9 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 text-[10.5px]">
+      <div className="auth-muted mt-11 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 text-[10.5px]">
         <span className="inline-flex items-center gap-1.5"><ShieldCheck size={12} aria-hidden="true" />私有知识库</span>
         <span aria-hidden="true" className="h-[3px] w-[3px] rounded-full bg-rd-line-strong" />
         <span className="inline-flex items-center gap-1.5"><Link2 size={12} aria-hidden="true" />引用可追溯</span>

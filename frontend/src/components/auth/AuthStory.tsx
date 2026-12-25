@@ -55,9 +55,9 @@ const STORY_SOURCES: StorySource[] = [
 
 /** 每张卡的固定散开位：位移 + 旋转。 */
 const POSE = [
-  { x: -4, y: 10, r: -7 },
-  { x: 132, y: 92, r: 4 },
-  { x: 34, y: 194, r: -2.5 },
+  { x: -4, y: 14, r: -7 },
+  { x: 132, y: 118, r: 4 },
+  { x: 34, y: 238, r: -2.5 },
 ];
 
 /** 登录左侧品牌叙事 + 浮动卡牌式来源展示（点击切换当前卡）。 */
@@ -132,7 +132,7 @@ export default function AuthStory() {
         <div
           role="tablist"
           aria-label="示例来源，点击切换"
-          className="auth-story-stage relative h-[438px] w-full max-w-[660px]"
+          className="auth-story-stage relative h-[470px] w-full max-w-[660px]"
         >
           {STORY_SOURCES.map((source, index) => {
             const front = active === index;
