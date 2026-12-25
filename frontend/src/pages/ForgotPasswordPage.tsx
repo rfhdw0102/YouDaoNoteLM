@@ -34,7 +34,7 @@ export default function ForgotPasswordPage() {
           return prev - 1;
         });
       }, 1000);
-    } catch (err: any) {
+    } catch (err) {
       setError(getErrorMessage(err, '发送验证码失败'));
     } finally {
       setSendingCode(false);
@@ -60,7 +60,7 @@ export default function ForgotPasswordPage() {
     try {
       await resetPassword(email, code, password, confirmPassword);
       setStep('done');
-    } catch (err: any) {
+    } catch (err) {
       setError(getErrorMessage(err, '重置失败，请重试'));
     } finally {
       setLoading(false);
@@ -91,6 +91,7 @@ export default function ForgotPasswordPage() {
       {step === 'email' ? (
         <div className="space-y-4">
           <Input label="邮箱" type="email" placeholder="you@example.com" icon={<Mail size={16} />}
+            className="auth-input"
             autoComplete="email"
             value={email} onChange={(e) => setEmail(e.target.value)} />
           {error && (
@@ -107,6 +108,7 @@ export default function ForgotPasswordPage() {
           <div className="flex gap-2 items-start">
             <div className="flex-1 min-w-0">
               <Input label="验证码" placeholder="6 位验证码" icon={<Shield size={16} />}
+                className="auth-input"
                 autoComplete="one-time-code"
                 value={code} onChange={(e) => setCode(e.target.value)} />
             </div>
@@ -118,9 +120,11 @@ export default function ForgotPasswordPage() {
             </div>
           </div>
           <Input label="新密码" type="password" placeholder="至少 8 位" icon={<Lock size={16} />}
+            className="auth-input auth-input-password"
             autoComplete="new-password"
             value={password} onChange={(e) => setPassword(e.target.value)} />
           <Input label="确认新密码" type="password" placeholder="再次输入密码" icon={<Lock size={16} />}
+            className="auth-input auth-input-password"
             autoComplete="new-password"
             value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
           {error && (

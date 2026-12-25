@@ -131,11 +131,8 @@ export default function LoginPage() {
       </form>
 
       <div className="auth-foot mt-7 border-t border-rd-line/70 pt-[22px] text-center">
-        <p className="mb-2.5 text-[12.5px] text-rd-ink-2">
+        <p className="mb-0 text-[12.5px] text-rd-ink-2">
           还没有账户？ <Link to="/register" className="auth-link font-semibold transition-colors hover:underline">立即注册</Link>
-        </p>
-        <p className="auth-muted text-[10.5px] leading-[1.7]">
-          登录即表示你同意 <a href="#terms" className="auth-link underline underline-offset-2 transition-colors hover:text-rd-blue">服务条款</a> 与 <a href="#privacy" className="auth-link underline underline-offset-2 transition-colors hover:text-rd-blue">隐私政策</a>
         </p>
       </div>
 

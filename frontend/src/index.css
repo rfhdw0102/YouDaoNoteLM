@@ -589,8 +589,8 @@ textarea:focus-visible {
 }
 
 .auth-form-side {
-  place-items: start center;
-  padding: 120px 48px 96px;
+  place-items: center;
+  padding: 96px 48px 72px;
   background: linear-gradient(90deg, transparent 0%, var(--auth-scrim) 65%, var(--auth-scrim-strong) 94%);
   overflow: hidden;
 }
@@ -619,19 +619,33 @@ textarea:focus-visible {
   opacity: 0.85;
 }
 
-.auth-shell .auth-input {
+.auth-shell .relative:has(> .auth-input) {
   height: 50px;
+  border: 1px solid var(--auth-input-border);
   border-radius: 12px;
-  border-color: var(--auth-input-border);
   background: var(--auth-input-bg);
   box-shadow: var(--auth-input-shadow);
+  backdrop-filter: blur(12px);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.auth-shell .relative:has(> .auth-input):focus-within {
+  border-color: var(--color-rd-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-rd-blue) 12%, transparent);
+}
+
+.auth-shell .auth-input {
+  height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
   padding-left: 42px;
   padding-right: 14px;
   color: var(--color-rd-ink);
   font-size: 14px;
   font-weight: 400;
-  backdrop-filter: blur(12px);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: none;
 }
 
 .auth-shell .auth-input-password,
@@ -645,9 +659,20 @@ textarea:focus-visible {
 }
 
 .auth-shell .auth-input:focus {
-  border-color: var(--color-rd-blue);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-rd-blue) 12%, transparent);
   outline: none;
+}
+
+/* Chrome 自动填充只影响文字层，磨砂表面由外层容器提供 */
+.auth-shell .auth-input:-webkit-autofill,
+.auth-shell .auth-input:-webkit-autofill:hover,
+.auth-shell .auth-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-rd-ink);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  transition: background-color 999999s ease-in-out 0s;
+  caret-color: var(--color-rd-ink);
 }
 
 .auth-shell .auth-submit {
@@ -675,8 +700,8 @@ textarea:focus-visible {
 
 @media (max-width: 1279px) {
   .auth-form-side {
-    place-items: start center;
-    padding: 64px 24px 96px;
+    place-items: center;
+    padding: 56px 24px 72px;
     background: linear-gradient(180deg, transparent 0%, var(--auth-scrim) 40%, var(--auth-scrim-strong) 100%);
   }
 
@@ -694,7 +719,7 @@ textarea:focus-visible {
   }
 
   .auth-form-side {
-    padding: 48px 20px 88px;
+    padding: 40px 20px 64px;
   }
 
   .auth-form-glow {

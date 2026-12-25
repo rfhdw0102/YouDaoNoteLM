@@ -132,7 +132,7 @@ export default function AuthStory() {
         <div
           role="tablist"
           aria-label="示例来源，点击切换"
-          className="relative h-[470px] w-full max-w-[660px]"
+          className="relative h-[370px] w-full max-w-[660px]"
         >
           {STORY_SOURCES.map((source, index) => {
             const front = active === index;

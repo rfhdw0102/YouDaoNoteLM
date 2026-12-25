@@ -33,7 +33,7 @@ export default function RegisterPage() {
           return prev - 1;
         });
       }, 1000);
-    } catch (err: any) {
+    } catch (err) {
       setError(getErrorMessage(err, '发送验证码失败'));
     } finally {
       setSendingCode(false);
@@ -60,7 +60,7 @@ export default function RegisterPage() {
       await register(email, password, confirmPassword, code);
       setSuccess('注册成功，即将跳转登录页...');
       setTimeout(() => navigate('/login'), 1500);
-    } catch (err: any) {
+    } catch (err) {
       setError(getErrorMessage(err, '注册失败，请重试'));
     } finally {
       setLoading(false);
@@ -74,12 +74,14 @@ export default function RegisterPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input label="邮箱" type="email" placeholder="you@example.com" icon={<Mail size={16} />}
+          className="auth-input"
           autoComplete="email"
           value={email} onChange={(e) => setEmail(e.target.value)} />
 
         <div className="flex gap-2 items-start">
           <div className="flex-1 min-w-0">
             <Input label="验证码" placeholder="6 位验证码" icon={<Shield size={16} />}
+              className="auth-input"
               autoComplete="one-time-code"
               value={code} onChange={(e) => setCode(e.target.value)} />
           </div>
@@ -92,10 +94,12 @@ export default function RegisterPage() {
         </div>
 
         <Input label="密码" type="password" placeholder="至少 8 位，包含字母和数字" icon={<Lock size={16} />}
+          className="auth-input auth-input-password"
           autoComplete="new-password"
           value={password} onChange={(e) => setPassword(e.target.value)} />
 
         <Input label="确认密码" type="password" placeholder="再次输入密码" icon={<Lock size={16} />}
+          className="auth-input auth-input-password"
           autoComplete="new-password"
           value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
 
