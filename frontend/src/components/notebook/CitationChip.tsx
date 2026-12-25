@@ -1,3 +1,4 @@
+import { forwardRef } from 'react';
 import { cn } from '../../utils/cn';
 
 interface CitationChipProps {
@@ -10,26 +11,31 @@ interface CitationChipProps {
   active?: boolean;
   onHover?: (sourceId: string | undefined) => void;
   onFocus?: (sourceId: string | undefined) => void;
-  onClick?: (sourceId: string | undefined) => void;
+  onClick?: (sourceId: string | undefined, e: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
 /**
  * 回答中的引用 chip。hover / focus 通知父级高亮证据架对应来源；
- * 点击定位来源。无稳定 sourceId 时只显示 chip，不伪造跳转。
+ * 点击可展开引用原文并定位来源。
  */
-export default function CitationChip({
-  index,
-  sourceId,
-  title,
-  active,
-  onHover,
-  onFocus,
-  onClick,
-}: CitationChipProps) {
+const CitationChip = forwardRef<HTMLButtonElement, CitationChipProps>(function CitationChip(
+  {
+    index,
+    sourceId,
+    title,
+    active,
+    onHover,
+    onFocus,
+    onClick,
+  },
+  ref,
+) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-label={title ? `引用来源 ${index}：${title}` : `引用来源 ${index}`}
+      title={title ? `查看引用原文：${title}` : '查看引用原文'}
       data-source-id={sourceId}
       onMouseEnter={() => onHover?.(sourceId)}
       onMouseLeave={() => onHover?.(undefined)}
@@ -37,7 +43,7 @@ export default function CitationChip({
       onBlur={() => onFocus?.(undefined)}
       onClick={(e) => {
         e.stopPropagation();
-        onClick?.(sourceId);
+        onClick?.(sourceId, e);
       }}
       className={cn(
         'inline-grid place-items-center min-w-[18px] h-[18px] px-1 rounded-[5px] font-mono text-[9.5px] font-semibold',
@@ -50,4 +56,6 @@ export default function CitationChip({
       {index}
     </button>
   );
-}
+});
+
+export default CitationChip;

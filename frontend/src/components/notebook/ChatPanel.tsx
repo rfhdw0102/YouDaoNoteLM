@@ -43,7 +43,12 @@ function ReferencePopover({ references, startIndex = 1, notebook }: { references
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        popoverRef.current &&
+        !popoverRef.current.contains(target) &&
+        !buttonRefs.current.some((btn) => btn?.contains(target))
+      ) {
         setOpenIndex(null);
       }
     }
@@ -105,22 +110,18 @@ function ReferencePopover({ references, startIndex = 1, notebook }: { references
         return (
           <span key={idx}>
             <CitationChip
+              ref={(el) => { buttonRefs.current[idx] = el; }}
               index={startIndex + idx}
               sourceId={sourceId}
               title={ref.sourceName}
+              active={openIndex === idx}
               onHover={(id) => emitEvidenceEvent({ type: 'hover', sourceId: id })}
               onFocus={(id) => emitEvidenceEvent({ type: 'focus', sourceId: id })}
-              onClick={(id) => emitEvidenceEvent({ type: 'locate', sourceId: id })}
+              onClick={(id, e) => {
+                handleToggle(idx, e);
+                if (id) emitEvidenceEvent({ type: 'locate', sourceId: id });
+              }}
             />
-            <button
-              ref={(el) => { buttonRefs.current[idx] = el; }}
-              onClick={(e) => handleToggle(idx, e)}
-              className="inline-flex items-center justify-center w-4 h-4 rounded text-[10px] font-bold bg-rd-blue-soft text-rd-blue hover:bg-rd-blue/30 transition-colors cursor-pointer"
-              aria-label={`查看引用原文 ${startIndex + idx}`}
-              title="查看引用原文"
-            >
-              ↗
-            </button>
           {openIndex === idx && (
             <div
               ref={popoverRef}
@@ -763,24 +764,6 @@ export default function ChatPanel({
                     {msg.isStreaming && (
                       <span className="inline-block w-0.5 h-3 bg-rd-blue ml-0.5 animate-pulse" />
                     )}
-                  </div>
-                )}
-
-                {/* 来源卡：点击回到证据架并定位 */}
-                {!msg.isStreaming && !!msg.references?.length && (
-                  <div className="flex gap-1.5 flex-wrap mt-2">
-                    {msg.references.map((ref, i) => {
-                      const id = resolveSourceId(ref, notebook);
-                      return (
-                        <button
-                          key={`${ref.sourceId}-${i}`}
-                          onClick={() => emitEvidenceEvent({ type: 'locate', sourceId: id })}
-                          className="inline-flex items-center gap-1 border border-rd-line rounded-[7px] bg-rd-sheet px-[7px] py-1 text-[10.5px] text-rd-ink-2 hover:border-rd-blue hover:text-rd-blue transition-colors cursor-pointer"
-                        >
-                          <BookOpen size={11} /> {ref.sourceName}{ref.parentBlockId ? ` · p.${ref.parentBlockId}` : ''}
-                        </button>
-                      );
-                    })}
                   </div>
                 )}
 

@@ -119,18 +119,7 @@ export default function NotebookLayout() {
           })}
         </nav>
 
-        {/* Command trigger */}
-        <button
-          onClick={() => setShowCommand(true)}
-          aria-label="搜索或跳转"
-          className="ml-auto flex-[0_1_310px] min-w-[150px] h-[34px] flex items-center gap-2 px-2.5 rounded-[9px] border border-rd-line bg-rd-canvas text-rd-muted text-[12.5px] text-left overflow-hidden whitespace-nowrap hover:border-rd-line-strong transition-colors cursor-pointer"
-        >
-          <Search size={15} className="flex-shrink-0" />
-          <span className="truncate">搜索或跳转…</span>
-          <kbd className="ml-auto font-mono text-[10px] border border-rd-line-strong rounded px-1.5 py-px text-rd-muted bg-rd-sheet">⌘ K</kbd>
-        </button>
-
-        <div className="flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-1">
           <button
             onClick={toggleTheme}
             className="w-[34px] h-[34px] rounded-lg flex items-center justify-center text-rd-ink-2 hover:bg-rd-hover hover:text-rd-ink transition-colors cursor-pointer"
