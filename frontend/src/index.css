@@ -71,6 +71,19 @@
   --rd-radius-card: 16px;
   --rd-radius-sheet: 20px;
   --rd-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 30px rgba(0, 0, 0, 0.18);
+
+  /* Auth · Aurora（深色默认） */
+  --auth-aurora-cyan: rgba(34, 211, 238, 0.72);
+  --auth-aurora-violet: rgba(139, 92, 246, 0.68);
+  --auth-aurora-pink: rgba(236, 72, 153, 0.55);
+  --auth-aurora-blend: screen;
+  --auth-input-bg: rgba(232, 237, 245, 0.08);
+  --auth-input-border: rgba(232, 237, 245, 0.18);
+  --auth-input-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --auth-placeholder: #9aa6b8;
+  --auth-muted: #9aa6b8;
+  --auth-scrim: color-mix(in srgb, var(--color-rd-canvas) 65%, transparent);
+  --auth-scrim-strong: color-mix(in srgb, var(--color-rd-canvas) 94%, transparent);
 }
 
 /* Light theme overrides */
@@ -127,6 +140,17 @@
   --color-rd-warning-soft: #fff4d6;
 
   --rd-shadow: 0 1px 2px rgba(19, 23, 34, 0.05), 0 8px 24px rgba(19, 23, 34, 0.05);
+
+  /* Auth · Aurora（浅色） */
+  --auth-aurora-cyan: rgba(56, 189, 248, 0.62);
+  --auth-aurora-violet: rgba(139, 92, 246, 0.56);
+  --auth-aurora-pink: rgba(236, 72, 153, 0.50);
+  --auth-aurora-blend: multiply;
+  --auth-input-bg: rgba(255, 255, 255, 0.88);
+  --auth-input-border: rgba(19, 23, 34, 0.16);
+  --auth-input-shadow: 0 1px 2px rgba(19, 23, 34, 0.05);
+  --auth-placeholder: #667085;
+  --auth-muted: #667085;
 }
 
 * {
@@ -504,5 +528,194 @@ textarea:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .rd-skeleton {
     animation: none;
+  }
+}
+
+/* ============================================
+   Auth · Aurora 无卡片外壳
+   ============================================ */
+
+.aurora-background {
+  contain: paint;
+  background: var(--color-rd-canvas);
+}
+
+.aurora-ribbon {
+  position: absolute;
+  width: 140%;
+  height: 64%;
+  filter: blur(56px);
+  mix-blend-mode: var(--auth-aurora-blend);
+  will-change: transform;
+}
+
+.aurora-ribbon-cyan {
+  left: -18%;
+  top: 10%;
+  background: radial-gradient(ellipse 62% 22% at 50% 50%, var(--auth-aurora-cyan) 0%, transparent 70%);
+  transform: rotate(-8deg);
+  animation: auth-aurora-cyan 20s ease-in-out infinite;
+}
+
+.aurora-ribbon-violet {
+  left: -12%;
+  top: 24%;
+  background: radial-gradient(ellipse 58% 20% at 50% 50%, var(--auth-aurora-violet) 0%, transparent 70%);
+  transform: rotate(6deg);
+  animation: auth-aurora-violet 26s ease-in-out infinite;
+}
+
+.aurora-ribbon-pink {
+  left: 8%;
+  top: 38%;
+  background: radial-gradient(ellipse 52% 18% at 50% 50%, var(--auth-aurora-pink) 0%, transparent 70%);
+  transform: rotate(-4deg);
+  animation: auth-aurora-pink 32s ease-in-out infinite;
+}
+
+@keyframes auth-aurora-cyan {
+  0%, 100% { transform: translate3d(-8%, 0, 0) rotate(-8deg) scale(1); }
+  50% { transform: translate3d(8%, 4%, 0) rotate(-4deg) scale(1.18); }
+}
+
+@keyframes auth-aurora-violet {
+  0%, 100% { transform: translate3d(6%, 2%, 0) rotate(6deg) scale(1.08); }
+  50% { transform: translate3d(-8%, -3%, 0) rotate(2deg) scale(0.94); }
+}
+
+@keyframes auth-aurora-pink {
+  0%, 100% { transform: translate3d(-4%, -2%, 0) rotate(-4deg) scale(1); }
+  50% { transform: translate3d(7%, 3%, 0) rotate(0deg) scale(1.16); }
+}
+
+.auth-form-side {
+  place-items: start center;
+  padding: 120px 48px 96px;
+  background: linear-gradient(90deg, transparent 0%, var(--auth-scrim) 65%, var(--auth-scrim-strong) 94%);
+  overflow: hidden;
+}
+
+.auth-muted {
+  color: var(--auth-muted);
+}
+
+.auth-link {
+  color: var(--color-rd-blue);
+}
+
+[data-theme="light"] .auth-shell .auth-link {
+  color: var(--color-rd-blue-dark);
+}
+
+.auth-form-glow {
+  top: 50%;
+  left: 50%;
+  width: 560px;
+  height: 560px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-rd-blue) 20%, transparent) 0%, color-mix(in srgb, var(--color-rd-teal) 10%, transparent) 38%, transparent 70%);
+  filter: blur(28px);
+  opacity: 0.85;
+}
+
+.auth-shell .auth-input {
+  height: 50px;
+  border-radius: 12px;
+  border-color: var(--auth-input-border);
+  background: var(--auth-input-bg);
+  box-shadow: var(--auth-input-shadow);
+  padding-left: 42px;
+  padding-right: 14px;
+  color: var(--color-rd-ink);
+  font-size: 14px;
+  font-weight: 400;
+  backdrop-filter: blur(12px);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.auth-shell .auth-input-password,
+.auth-shell .auth-input-password:focus {
+  padding-right: 44px;
+}
+
+.auth-shell .auth-input::placeholder {
+  color: var(--auth-placeholder);
+  opacity: 1;
+}
+
+.auth-shell .auth-input:focus {
+  border-color: var(--color-rd-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-rd-blue) 12%, transparent);
+  outline: none;
+}
+
+.auth-shell .auth-submit {
+  height: 46px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #8ab4f8 0%, #6f9fef 100%);
+  color: #0e1117;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 22px rgba(138, 180, 248, 0.22);
+}
+
+[data-theme="light"] .auth-shell .auth-submit {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, #2f7bef 0%, #1a73e8 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 20px rgba(26, 115, 232, 0.24);
+}
+
+.auth-shell .auth-submit:hover {
+  filter: brightness(1.08);
+}
+
+@media (max-width: 1279px) {
+  .auth-form-side {
+    place-items: start center;
+    padding: 64px 24px 96px;
+    background: linear-gradient(180deg, transparent 0%, var(--auth-scrim) 40%, var(--auth-scrim-strong) 100%);
+  }
+
+  .auth-form-glow {
+    top: 42%;
+    width: 440px;
+    height: 440px;
+  }
+}
+
+@media (max-width: 639px) {
+  .auth-story {
+    padding-top: 32px;
+    padding-bottom: 28px;
+  }
+
+  .auth-form-side {
+    padding: 48px 20px 88px;
+  }
+
+  .auth-form-glow {
+    top: 38%;
+    width: 360px;
+    height: 360px;
+  }
+
+  .auth-shell .auth-input {
+    padding-left: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-ribbon {
+    animation: none !important;
+  }
+
+  .auth-shell .auth-submit,
+  .auth-shell .auth-input,
+  .auth-shell .auth-submit * {
+    transition: none !important;
   }
 }

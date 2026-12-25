@@ -80,8 +80,8 @@ export default function AuthStory() {
   };
 
   return (
-    <section className="relative flex flex-col justify-center overflow-hidden bg-rd-rail px-5 py-10 sm:px-10 lg:px-14 lg:py-12">
-      {/* 背景：点阵网格 + 品牌蓝 / 青光晕 */}
+    <section className="auth-story relative z-10 flex flex-col justify-center overflow-hidden bg-transparent px-5 py-10 sm:px-10 lg:px-14 lg:py-12">
+      {/* 背景：点阵网格，极光由整页 AuroraBackground 提供 */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-50"
@@ -90,22 +90,6 @@ export default function AuthStory() {
           backgroundSize: '22px 22px',
           maskImage: 'radial-gradient(ellipse 72% 62% at 58% 46%, black 8%, transparent 76%)',
           WebkitMaskImage: 'radial-gradient(ellipse 72% 62% at 58% 46%, black 8%, transparent 76%)',
-        }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-32 -top-32 h-[520px] w-[520px] rounded-full"
-        style={{
-          background:
-            'radial-gradient(circle, color-mix(in srgb, var(--color-rd-blue) 20%, transparent), transparent 68%)',
-        }}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -bottom-40 -left-24 h-[420px] w-[420px] rounded-full"
-        style={{
-          background:
-            'radial-gradient(circle, color-mix(in srgb, var(--color-rd-teal) 12%, transparent), transparent 70%)',
         }}
       />
 
@@ -129,7 +113,7 @@ export default function AuthStory() {
           initial={reduceMotion ? false : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduceMotion ? 0 : 0.32, ease: [0.22, 1, 0.36, 1], delay: reduceMotion ? 0 : 0.04 }}
-          className="relative mb-3.5 font-display text-[clamp(2rem,3.3vw,3.25rem)] font-bold leading-[1.14] tracking-[-0.035em] text-rd-ink"
+          className="relative mb-3.5 font-display text-[clamp(2rem,3.1vw,2.75rem)] font-semibold leading-[1.18] tracking-[-0.025em] text-rd-ink"
         >
           让资料成为
           <br />
@@ -205,7 +189,7 @@ export default function AuthStory() {
                   >
                     <Icon size={21} />
                   </span>
-                  <span className="min-w-0 truncate font-mono text-[15px] font-semibold tracking-[-0.01em] text-rd-ink">
+                  <span className="min-w-0 truncate font-mono text-[14px] font-semibold tracking-[-0.01em] text-rd-ink">
                     {source.title}
                   </span>
                   <span className="ml-auto inline-grid h-6 min-w-6 flex-shrink-0 place-items-center rounded-[7px] bg-rd-blue-soft px-1.5 font-mono text-[12px] font-semibold text-rd-blue">
@@ -213,9 +197,9 @@ export default function AuthStory() {
                   </span>
                 </div>
 
-                <p className="m-0 text-[15.5px] leading-[1.75] text-rd-ink-2">{source.excerpt}</p>
+                <p className="m-0 text-[14.5px] leading-[1.75] text-rd-ink-2">{source.excerpt}</p>
 
-                <p className="mb-0 mt-[14px] flex items-center gap-[7px] font-mono text-[11px] tracking-[0.06em] text-rd-muted">
+                <p className="auth-muted mb-0 mt-[16px] flex items-center gap-[7px] font-mono text-[10.5px] tracking-[0.06em]">
                   <span
                     aria-hidden
                     className="h-[5px] w-[5px] flex-shrink-0 rounded-full"
@@ -227,8 +211,8 @@ export default function AuthStory() {
             );
           })}
 
-          {/* 圆点指示器：左下方，当前项为蓝色胶囊 */}
-          <div className="absolute bottom-[-36px] left-[4px] flex gap-2">
+          {/* 圆点指示器与提示保留在卡牌 stage 内，归属左侧 hero */}
+          <div className="absolute bottom-2 left-[4px] flex gap-2">
             {STORY_SOURCES.map((source, index) => (
               <button
                 key={source.id}
@@ -242,7 +226,7 @@ export default function AuthStory() {
               />
             ))}
           </div>
-          <span aria-hidden className="absolute bottom-[-34px] right-0 text-[11.5px] text-rd-muted">
+          <span aria-hidden className="auth-muted absolute bottom-2 right-0 text-[10.5px] opacity-70">
             点击卡片切换
           </span>
         </div>
