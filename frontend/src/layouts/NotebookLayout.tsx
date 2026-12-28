@@ -46,9 +46,11 @@ export default function NotebookLayout() {
           onClick={() => navigate('/')}
           className="flex items-center gap-2.5 flex-shrink-0 cursor-pointer"
         >
-          <span className="w-7 h-7 rounded-[9px] bg-rd-blue text-white flex items-center justify-center shadow-[0_4px_10px_rgba(26,115,232,0.22)]">
-            <BookOpen size={16} />
-          </span>
+          <img
+            src="/brand-logo.png"
+            alt=""
+            className="h-8 w-8 flex-none object-contain"
+          />
           <span className="font-display text-base font-bold text-rd-ink whitespace-nowrap">
             YoudaoNoteLM
           </span>
