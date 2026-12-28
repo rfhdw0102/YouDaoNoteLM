@@ -133,61 +133,100 @@ jobs:
           port: 22
           command_timeout: 45m
           script: |
-            DEPLOY_DIR="/home/flandern/youdaonotelm"
+            set -euo pipefail
 
-            # 创建目录（如果不存在）
+            DEPLOY_DIR="/home/flandern/youdaonotelm"
+            cd "$DEPLOY_DIR"
             mkdir -p "$DEPLOY_DIR/configs"
 
             # docker-compose.yml 已由 scp-action 推送，无需从 GitHub 下载
             echo "✅ docker-compose.yml in place"
 
-            cd "$DEPLOY_DIR"
+            wait_for_healthy() {
+              local container="$1"
+              local timeout_seconds="$2"
+              local deadline=$((SECONDS + timeout_seconds))
+              local status
 
-            # 镜像为公开且服务器已配阿里云加速器，无需 docker login
-            # （docker login 直连 registry-1.docker.io 会超时）
+              while true; do
+                status=$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container" 2>/dev/null || echo "inspect-failed")
+                echo "⏳ $container health status: $status"
+                if [ "$status" = "healthy" ]; then
+                  return 0
+                fi
+                if [ "$SECONDS" -ge "$deadline" ]; then
+                  return 1
+                fi
+                sleep 5
+              done
+            }
 
-            # 保存当前镜像版本（用于回滚）
-            OLD_APP_IMAGE=$(docker inspect --format='{{.Config.Image}}' youdaonotelm-app 2>/dev/null || echo "")
-            OLD_MD_IMAGE=$(docker inspect --format='{{.Config.Image}}' youdaonotelm-markitdown 2>/dev/null || echo "")
-            echo "📌 当前版本: app=$OLD_APP_IMAGE, markitdown=$OLD_MD_IMAGE"
+            # 从 .env 读取镜像仓库名，不输出 .env 的其它内容。
+            IMAGE_REPO=""
+            if [ -f .env ]; then
+              CONFIGURED_IMAGE=$(awk -F= '$1 == "DOCKER_IMAGE" { print substr($0, index($0, "=") + 1); exit }' .env 2>/dev/null || true)
+              CONFIGURED_IMAGE="${CONFIGURED_IMAGE%$'\r'}"
+              CONFIGURED_IMAGE="${CONFIGURED_IMAGE#\"}"
+              CONFIGURED_IMAGE="${CONFIGURED_IMAGE%\"}"
+              CONFIGURED_IMAGE="${CONFIGURED_IMAGE#\'}"
+              CONFIGURED_IMAGE="${CONFIGURED_IMAGE%\'}"
+              if [ -n "$CONFIGURED_IMAGE" ]; then
+                if [[ "$CONFIGURED_IMAGE" == *@* ]]; then
+                  IMAGE_REPO="${CONFIGURED_IMAGE%%@*}"
+                elif [[ "${CONFIGURED_IMAGE##*/}" == *:* ]]; then
+                  IMAGE_REPO="${CONFIGURED_IMAGE%:*}"
+                else
+                  IMAGE_REPO="$CONFIGURED_IMAGE"
+                fi
+              fi
+            fi
+            IMAGE_REPO="${IMAGE_REPO:-flandern/youdaonote}"
+            DEPLOY_IMAGE="${IMAGE_REPO}:${{ github.sha }}"
+            ROLLBACK_IMAGE="youdaonotelm-app:rollback"
+            echo "📦 Deploy image: $DEPLOY_IMAGE"
 
-            # 拉取最新镜像
-            docker compose pull
-            echo "✅ Images pulled"
-
-            # 重启所有服务
-            docker compose up -d
-            echo "✅ Services restarted"
-
-            # 等待启动
-            sleep 15
-
-            # 健康检查：app + markitdown
-            APP_OK=$(docker compose ps app | grep -c "Up" || true)
-            MD_OK=$(docker compose ps markitdown | grep -c "Up" || true)
-
-            if [ "$APP_OK" -gt 0 ] && [ "$MD_OK" -gt 0 ]; then
-              echo "✅ 所有服务运行正常"
+            # 用旧容器的镜像 ID 保存本地回滚镜像，避免 :latest 已指向新镜像的问题。
+            ROLLBACK_AVAILABLE=false
+            if OLD_APP_IMAGE_ID=$(docker inspect --format='{{.Image}}' youdaonotelm-app 2>/dev/null) && [ -n "$OLD_APP_IMAGE_ID" ]; then
+              docker tag "$OLD_APP_IMAGE_ID" "$ROLLBACK_IMAGE"
+              ROLLBACK_AVAILABLE=true
+              echo "💾 Rollback image saved: $ROLLBACK_IMAGE"
             else
-              echo "❌ 服务启动失败，正在回滚..."
-              echo "  app: $APP_OK, markitdown: $MD_OK"
+              echo "⚠️ No previous app image found; rollback image unavailable"
+            fi
 
-              # 回滚：恢复到之前的镜像版本
-              if [ -n "$OLD_APP_IMAGE" ]; then
-                docker pull "$OLD_APP_IMAGE" 2>/dev/null || true
+            # 镜像为公开且服务器已配阿里云加速器，无需 docker login。
+            docker pull "$DEPLOY_IMAGE"
+            export DOCKER_IMAGE="$DEPLOY_IMAGE"
+
+            # 只重建 app，不重启数据库、缓存、对象存储等依赖。
+            if docker compose up -d --no-deps app && wait_for_healthy youdaonotelm-app 180; then
+              echo "✅ App deployed and healthy"
+            else
+              echo "❌ App deployment failed"
+              docker logs --tail=80 youdaonotelm-app 2>&1 || true
+
+              if [ "$ROLLBACK_AVAILABLE" = true ]; then
+                echo "🔄 Rolling back app only"
+                export DOCKER_IMAGE="$ROLLBACK_IMAGE"
+                if docker compose up -d --no-deps app && wait_for_healthy youdaonotelm-app 180; then
+                  echo "✅ App rollback completed and healthy"
+                else
+                  echo "❌ App rollback failed"
+                  docker logs --tail=80 youdaonotelm-app 2>&1 || true
+                fi
+              else
+                echo "⚠️ Rollback skipped: no previous app image"
               fi
-              if [ -n "$OLD_MD_IMAGE" ]; then
-                docker pull "$OLD_MD_IMAGE" 2>/dev/null || true
-              fi
-
-              # 使用 .env 中的旧版本回滚（如果有的话）
-              docker compose down
-              docker compose up -d
-              sleep 10
-
-              echo "⚠️ 已回滚到上一版本"
-              docker compose logs --tail=50 app
               exit 1
+            fi
+
+            # MarkItDown 在服务器本地检查；失败只告警，不阻断 app 上线。
+            if docker compose up -d markitdown && wait_for_healthy youdaonotelm-markitdown 120; then
+              echo "✅ MarkItDown deployed and healthy"
+            else
+              echo "⚠️ MarkItDown deployment or health check failed (non-blocking)"
+              docker logs --tail=40 youdaonotelm-markitdown 2>&1 || true
             fi
 
       - name: Health check
@@ -200,12 +239,4 @@ jobs:
           else
             echo "❌ App 健康检查失败，状态码: $response"
             exit 1
-          fi
-
-          # MarkItDown 健康检查
-          md_response=$(curl -s -o /dev/null -w "%{http_code}" "http://${{ secrets.SSH_HOST }}:${MARKITDOWN_PORT:-8085}/health" || echo "000")
-          if [ "$md_response" = "200" ]; then
-            echo "✅ MarkItDown 健康检查通过"
-          else
-            echo "⚠️ MarkItDown 健康检查失败，状态码: $md_response (非阻断)"
           fi
