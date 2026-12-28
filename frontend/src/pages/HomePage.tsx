@@ -165,12 +165,10 @@ export default function HomePage() {
             <StatePanel
               kind="empty"
               title="还没有笔记本"
-              description="把你的资料、对话和生成结果放在一起。你可以从模板开始，也可以创建空白笔记本。"
+              description="把你的资料、对话和生成结果放在一起，新建一个笔记本开始吧。"
               primaryLabel="新建笔记本"
               primaryIcon={<Plus size={15} />}
               onPrimary={() => { setNewName(''); setShowNewModal(true); }}
-              secondaryLabel="从模板开始"
-              onSecondary={() => { setNewName('研究模板：'); setShowNewModal(true); }}
             />
           )}
 

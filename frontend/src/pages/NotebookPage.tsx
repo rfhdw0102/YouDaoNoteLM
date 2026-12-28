@@ -125,7 +125,6 @@ export default function NotebookPage() {
             editingName={editingName}
             setEditingName={setEditingName}
             onFinishRename={handleFinishRename}
-            sourcesCount={notebook.sources.length}
             onBackHome={() => navigate('/')}
           />
         </div>

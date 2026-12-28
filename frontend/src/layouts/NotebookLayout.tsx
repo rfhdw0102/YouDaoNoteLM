@@ -1,12 +1,11 @@
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
-  BookOpen, Settings, User, LogOut, Sun, Moon, Shield, Search,
+  BookOpen, Settings, User, LogOut, Sun, Moon, Shield,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useThemeStore } from '../stores/useThemeStore';
-import { useNotebookStore } from '../stores/useNotebookStore';
 import { cn } from '../utils/cn';
 import AvatarImg from '../components/ui/AvatarImg';
 
@@ -22,61 +21,18 @@ export default function NotebookLayout() {
   const location = useLocation();
   const { user, logout } = useAuthStore();
   const { theme, toggleTheme } = useThemeStore();
-  const notebooks = useNotebookStore((s) => s.notebooks);
 
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [showCommand, setShowCommand] = useState(false);
-  const [query, setQuery] = useState('');
-
-  // 关闭菜单 / 命令面板：命令面板额外监听 Esc 与 ⌘K / Ctrl+K
-  // 笔记本列表供命令面板搜索（失败静默，面板仍可用页面跳转）
-  useEffect(() => {
-    if (!notebooks.length) useNotebookStore.getState().fetchNotebooks().catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setShowCommand((v) => !v);
-      } else if (e.key === 'Escape') {
-        setShowCommand(false);
+      if (e.key === 'Escape') {
         setShowUserMenu(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-
-  const commands = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const pages = [
-      { label: '首页 / 我的笔记本', hint: 'Home', to: '/', icon: BookOpen },
-      { label: '设置', hint: '基础模型与各类服务配置', to: '/settings', icon: Settings },
-      { label: '个人中心', hint: '账户与安全', to: '/profile', icon: User },
-      ...(user?.role === 'admin'
-        ? [{ label: '后台管理', hint: '用户 / 配置 / 反馈', to: '/admin', icon: Shield }]
-        : []),
-    ];
-    // 笔记本搜索：数据来自现有 useNotebookStore，不调新接口
-    const notebookResults = q
-      ? notebooks
-          .filter((n) => n.name.toLowerCase().includes(q))
-          .slice(0, 6)
-          .map((n) => ({ label: n.name, hint: '打开笔记本', to: `/notebook/${n.id}`, icon: BookOpen }))
-      : [];
-    const matchedPages = q
-      ? pages.filter((c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q))
-      : pages;
-    return [...notebookResults, ...matchedPages];
-  }, [query, user?.role, notebooks]);
-
-  const runCommand = (to: string) => {
-    navigate(to);
-    setShowCommand(false);
-    setQuery('');
-  };
 
   const initial = user?.nickname?.[0] || user?.email?.[0]?.toUpperCase() || '我';
   // 个人中心维持旧版：仅全局顶栏继承新外壳，页面体不挂 .rd
@@ -205,58 +161,6 @@ export default function NotebookLayout() {
       <main className="flex-1 overflow-hidden">
         <Outlet />
       </main>
-
-      {/* Command palette（不新增页面，仅键盘触发跳转） */}
-      <AnimatePresence>
-        {showCommand && (
-          <div className="fixed inset-0 z-50 flex items-start justify-center pt-[16vh]">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
-              onClick={() => setShowCommand(false)}
-            />
-            <motion.div
-              initial={{ opacity: 0, y: -8, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.98 }}
-              className="relative z-10 w-[560px] max-w-[calc(100vw-32px)] bg-rd-sheet border border-rd-line rounded-[16px] shadow-2xl overflow-hidden"
-            >
-              <div className="flex items-center gap-2.5 px-4 border-b border-rd-line">
-                <Search size={16} className="text-rd-muted" />
-                <input
-                  autoFocus
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索笔记本或页面…"
-                  className="flex-1 h-12 bg-transparent outline-none text-sm text-rd-ink placeholder:text-rd-muted"
-                />
-                <kbd className="font-mono text-[10px] border border-rd-line-strong rounded px-1.5 py-px text-rd-muted">Esc</kbd>
-              </div>
-              <div className="p-1.5 max-h-80 overflow-y-auto">
-                {commands.length === 0 ? (
-                  <p className="px-3 py-6 text-center text-xs text-rd-muted">没有匹配的页面</p>
-                ) : (
-                  commands.map((c) => (
-                    <button
-                      key={c.to}
-                      onClick={() => runCommand(c.to)}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm text-rd-ink-2 hover:bg-rd-hover hover:text-rd-ink transition-colors cursor-pointer"
-                    >
-                      <c.icon size={15} className="text-rd-blue flex-shrink-0" />
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-rd-ink truncate">{c.label}</span>
-                        <span className="block text-[11px] text-rd-muted truncate">{c.hint}</span>
-                      </span>
-                    </button>
-                  ))
-                )}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

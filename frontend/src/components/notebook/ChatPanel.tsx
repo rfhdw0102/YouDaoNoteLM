@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, MessageSquare, Trash2, Loader2,
   ChevronDown, ChevronRight, Sparkles, Edit3, X, Copy, Check,
-  Bot, Settings, BookOpen, ArrowLeft
+  Bot, Settings, ArrowLeft
 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -360,7 +360,6 @@ export interface ChatPanelProps {
   editingName?: boolean;
   setEditingName?: (editing: boolean) => void;
   onFinishRename?: () => void;
-  sourcesCount?: number;
   onBackHome?: () => void;
 }
 
@@ -371,7 +370,6 @@ export default function ChatPanel({
   editingName = false,
   setEditingName,
   onFinishRename,
-  sourcesCount = 0,
   onBackHome,
 }: ChatPanelProps = {}) {
   const navigate = useNavigate();
@@ -585,9 +583,6 @@ export default function ChatPanel({
               <Edit3 size={12} className="opacity-0 group-hover:opacity-100 text-rd-muted transition-opacity flex-shrink-0" />
             </button>
           )}
-          <span className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full bg-rd-blue-soft text-rd-blue text-[11px] flex-shrink-0">
-            <BookOpen size={11} /> {sourcesCount} 个来源
-          </span>
           {conversation && (
             <span
               className="flex items-center gap-1 min-w-0 text-xs text-rd-muted"

@@ -7,12 +7,9 @@ interface ContinueResearchCardProps {
   onOpen: () => void;
 }
 
-/** 继续研究：最近笔记本 + 上次问题摘要（来自现有对话数据，不新增接口）。 */
+/** 继续研究：最近笔记本快捷入口。 */
 export default function ContinueResearchCard({ notebook, onOpen }: ContinueResearchCardProps) {
   const spine = spineColor(notebook.id);
-  const lastConv = notebook.conversations?.[notebook.conversations.length - 1];
-  const lastUserMsg = lastConv?.messages?.slice().reverse().find((m) => m.role === 'user');
-  const summary = lastUserMsg?.content?.replace(/\s+/g, ' ').slice(0, 40) || '继续阅读与整理资料';
 
   return (
     <button
@@ -27,7 +24,6 @@ export default function ContinueResearchCard({ notebook, onOpen }: ContinueResea
       </span>
       <span className="min-w-0 flex-1">
         <b className="block text-[13.5px] font-semibold text-rd-ink truncate">{notebook.name}</b>
-        <small className="block text-[11px] text-rd-muted truncate">上次：{summary}</small>
       </span>
       <ChevronRight size={15} className="text-rd-muted flex-shrink-0" />
     </button>
