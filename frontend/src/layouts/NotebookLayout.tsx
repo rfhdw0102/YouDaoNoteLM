@@ -1,7 +1,7 @@
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  BookOpen, Settings, User, LogOut, Sun, Moon, Shield,
+  Settings, User, LogOut, Sun, Moon, Shield,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '../stores/useAuthStore';
