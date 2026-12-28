@@ -36,10 +36,16 @@ test('AC-ERR-07 sanitizes raw backend messages', () => {
     'invalid character looking for beginning of value',
   ];
   for (const message of cases) {
+    // SPEC: sanitize falls back to `fallback || '操作失败，请稍后重试'`; here fallback='操作失败'.
     const result = getErrorMessage({ response: { data: { message } } }, '操作失败');
-    assert.equal(result, '操作失败，请稍后重试', message);
+    assert.equal(result, '操作失败', message);
     assert.doesNotMatch(result, /https?:\/\/|Error 1062|status code:|invalid character/i);
   }
+  // Without an explicit fallback the default '操作失败，请稍后重试' applies.
+  assert.equal(
+    getErrorMessage({ response: { data: { message: 'Error 1062: Duplicate entry' } } }),
+    '操作失败，请稍后重试',
+  );
 });
 
 test('AC-ERR-07 preserves normal Chinese backend messages', () => {

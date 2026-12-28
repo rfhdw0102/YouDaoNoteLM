@@ -5,7 +5,11 @@ import { ERROR_CODES, sanitizeUserMessageText } from './error.ts';
 
 // AC-ERR-07: the exported frontend sanitizer must preserve safe Chinese text.
 test('AC-ERR-07 sanitizer preserves normal Chinese and empty text', () => {
-  assert.equal(sanitizeUserMessageText(''), '');
+  // SPEC (frontend): empty/whitespace text returns `fallback || '操作失败，请稍后重试'`
+  // (unlike the backend SanitizeUserMessage contract, which returns "" for "").
+  assert.equal(sanitizeUserMessageText(''), '操作失败，请稍后重试');
+  assert.equal(sanitizeUserMessageText('   '), '操作失败，请稍后重试');
+  assert.equal(sanitizeUserMessageText('', '自定义兜底'), '自定义兜底');
   assert.equal(sanitizeUserMessageText('API Key 不能为空'), 'API Key 不能为空');
   assert.equal(sanitizeUserMessageText('笔记本不存在'), '笔记本不存在');
   assert.equal(sanitizeUserMessageText('向量维度不匹配: 配置 1024 维, 模型返回 1536 维'), '向量维度不匹配: 配置 1024 维, 模型返回 1536 维');
