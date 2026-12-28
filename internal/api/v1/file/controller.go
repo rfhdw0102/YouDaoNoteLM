@@ -45,6 +45,7 @@ func (ctrl *Controller) GetAvatar(c *gin.Context) {
 
 	// 根据扩展名推断 Content-Type
 	contentType := contentTypeByExt(filepath.Ext(objectName))
+	c.Header("Cache-Control", "no-store")
 	c.Data(200, contentType, data)
 }
 
