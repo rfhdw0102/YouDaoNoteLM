@@ -56,7 +56,7 @@ func (s *ArkEmbeddingService) Name() string {
 func (s *ArkEmbeddingService) Embed(text string) ([]float64, error) {
 	results, err := s.embedder.EmbedStrings(context.Background(), []string{text})
 	if err != nil {
-		return nil, err
+		return nil, wrapEmbeddingUpstreamError("ark-embedding", err)
 	}
 	if len(results) == 0 {
 		return nil, fmt.Errorf("Embedding 返回空结果")
@@ -65,7 +65,11 @@ func (s *ArkEmbeddingService) Embed(text string) ([]float64, error) {
 }
 
 func (s *ArkEmbeddingService) EmbedBatch(texts []string) ([][]float64, error) {
-	return s.embedder.EmbedStrings(context.Background(), texts)
+	results, err := s.embedder.EmbedStrings(context.Background(), texts)
+	if err != nil {
+		return nil, wrapEmbeddingUpstreamError("ark-embedding", err)
+	}
+	return results, nil
 }
 
 // GetEmbedder 获取底层的 eino Embedder（供 RAG 流程直接使用）

@@ -13,15 +13,17 @@
 package generation
 
 import (
-	bizerrors "YoudaoNoteLm/pkg/errors"
-	"YoudaoNoteLm/pkg/logger"
 	"context"
 	"errors"
-	"github.com/google/uuid"
-	"go.uber.org/zap"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+
+	bizerrors "YoudaoNoteLm/pkg/errors"
+	"YoudaoNoteLm/pkg/logger"
 )
 
 // generationTaskMaxRunTime 单个生成任务的最大执行时长。
@@ -74,7 +76,7 @@ func NewGenerationTaskServiceWithQueue(base GenerationService, store GenerationT
 // Submit 创建 pending 任务并入队。
 func (s *generationTaskService) Submit(ctx context.Context, req *GenerationRequest) (*GenerationTask, error) {
 	if s.base == nil {
-		return nil, bizerrors.New(bizerrors.CodeInternalServiceError, "generation service is not configured")
+		return nil, bizerrors.New(bizerrors.CodeInternalServiceError, "生成服务未配置，请稍后重试")
 	}
 	if err := validateGenerationRequest(req); err != nil {
 		return nil, err
@@ -92,7 +94,7 @@ func (s *generationTaskService) Submit(ctx context.Context, req *GenerationReque
 		Sequence:   s.sequence.Add(1),
 	}
 	if err := s.store.Save(ctx, task); err != nil {
-		return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "save generation task failed", err)
+		return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "保存生成任务失败，请稍后重试", err)
 	}
 	logger.Info("generation task submitted",
 		zap.String("task_id", task.TaskID),
@@ -115,12 +117,12 @@ func (s *generationTaskService) Submit(ctx context.Context, req *GenerationReque
 	//入redis队列/内存队列
 	if err := s.queue.Enqueue(ctx, queuedGenerationTask{taskID: task.TaskID, req: &reqCopy}); err != nil {
 		task.Status = GenerationTaskStatusFailed
-		task.Error = "generation task enqueue failed"
+		task.Error = "生成任务排队失败，请稍后重试"
 		task.UpdatedAt = time.Now().Unix()
 		if saveErr := s.store.Save(ctx, task); saveErr != nil {
 			logger.Warn("mark generation task enqueue failed", zap.String("task_id", task.TaskID), zap.Error(saveErr))
 		}
-		return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "generation task enqueue failed", err)
+		return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "生成任务排队失败，请稍后重试", err)
 	}
 
 	return task, nil
@@ -129,22 +131,24 @@ func (s *generationTaskService) Submit(ctx context.Context, req *GenerationReque
 // GetTask 按任务 ID 查询任务，校验所属用户。
 func (s *generationTaskService) GetTask(ctx context.Context, userID uint, taskID string) (*GenerationTask, error) {
 	if taskID == "" {
-		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "task id cannot be empty")
+		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "任务 ID 不能为空")
 	}
 	task, err := s.store.Get(ctx, taskID)
 	if err != nil {
-		return nil, bizerrors.NewWithErr(bizerrors.CodeResourceNotFound, "generation task not found", err)
+		return nil, bizerrors.NewWithErr(bizerrors.CodeResourceNotFound, "生成任务不存在或已被删除", err)
 	}
 	if task.UserID != userID {
-		return nil, bizerrors.New(bizerrors.CodeForbidden, "generation task does not belong to current user")
+		return nil, bizerrors.New(bizerrors.CodeForbidden, "无权访问该生成任务")
 	}
-	return task, nil
+	taskCopy := *task
+	taskCopy.Error = bizerrors.SanitizeUserMessage(taskCopy.Error)
+	return &taskCopy, nil
 }
 
 // ListTasks 按用户和笔记本查询任务列表。
 func (s *generationTaskService) ListTasks(ctx context.Context, userID, notebookID uint, limit int) ([]*GenerationTask, error) {
 	if userID == 0 {
-		return nil, bizerrors.New(bizerrors.CodeUnauthorized, "user is not authenticated")
+		return nil, bizerrors.New(bizerrors.CodeUnauthorized, "请先登录后再操作")
 	}
 	if limit <= 0 || limit > 100 {
 		limit = 100
@@ -155,7 +159,12 @@ func (s *generationTaskService) ListTasks(ctx context.Context, userID, notebookI
 		Limit:      limit,
 	})
 	if err != nil {
-		return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "list generation tasks failed", err)
+		return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "查询生成任务列表失败，请稍后重试", err)
+	}
+	for _, task := range tasks {
+		if task != nil {
+			task.Error = bizerrors.SanitizeUserMessage(task.Error)
+		}
 	}
 	return tasks, nil
 }
@@ -163,14 +172,14 @@ func (s *generationTaskService) ListTasks(ctx context.Context, userID, notebookI
 // CancelTask 取消 pending 或 running 状态的任务。
 func (s *generationTaskService) CancelTask(ctx context.Context, userID uint, taskID string) error {
 	if taskID == "" {
-		return bizerrors.New(bizerrors.CodeInvalidParam, "task id cannot be empty")
+		return bizerrors.New(bizerrors.CodeInvalidParam, "任务 ID 不能为空")
 	}
 	task, err := s.store.Get(ctx, taskID)
 	if err != nil {
-		return bizerrors.NewWithErr(bizerrors.CodeResourceNotFound, "generation task not found", err)
+		return bizerrors.NewWithErr(bizerrors.CodeResourceNotFound, "生成任务不存在或已被删除", err)
 	}
 	if task.UserID != userID {
-		return bizerrors.New(bizerrors.CodeForbidden, "generation task does not belong to current user")
+		return bizerrors.New(bizerrors.CodeForbidden, "无权访问该生成任务")
 	}
 	switch task.Status {
 	case GenerationTaskStatusPending, GenerationTaskStatusRunning:
@@ -178,7 +187,7 @@ func (s *generationTaskService) CancelTask(ctx context.Context, userID uint, tas
 		task.Error = "任务已取消"
 		task.UpdatedAt = time.Now().Unix()
 		if err := s.store.Save(ctx, task); err != nil {
-			return bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "cancel generation task failed", err)
+			return bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "取消生成任务失败，请稍后重试", err)
 		}
 		if cancel, ok := s.cancelers.Load(taskID); ok {
 			cancel.(context.CancelFunc)()
@@ -187,7 +196,7 @@ func (s *generationTaskService) CancelTask(ctx context.Context, userID uint, tas
 	case GenerationTaskStatusCancelled:
 		return nil
 	default:
-		return bizerrors.New(bizerrors.CodeConflict, "generation task is already finished")
+		return bizerrors.New(bizerrors.CodeConflict, "生成任务已结束，无法取消")
 	}
 }
 
@@ -195,7 +204,7 @@ func (s *generationTaskService) CancelTask(ctx context.Context, userID uint, tas
 // 已终态任务直接删除。删除幂等：任务不存在视为成功。
 func (s *generationTaskService) DeleteTask(ctx context.Context, userID uint, taskID string) error {
 	if taskID == "" {
-		return bizerrors.New(bizerrors.CodeInvalidParam, "task id cannot be empty")
+		return bizerrors.New(bizerrors.CodeInvalidParam, "任务 ID 不能为空")
 	}
 	task, err := s.store.Get(ctx, taskID)
 	if err != nil {
@@ -206,7 +215,7 @@ func (s *generationTaskService) DeleteTask(ctx context.Context, userID uint, tas
 		}
 	}
 	if task != nil && task.UserID != userID {
-		return bizerrors.New(bizerrors.CodeForbidden, "generation task does not belong to current user")
+		return bizerrors.New(bizerrors.CodeForbidden, "无权访问该生成任务")
 	}
 	// 活跃任务先取消 worker，避免删除后 worker 仍尝试写回结果。
 	if task != nil && (task.Status == GenerationTaskStatusPending || task.Status == GenerationTaskStatusRunning) {
@@ -215,7 +224,7 @@ func (s *generationTaskService) DeleteTask(ctx context.Context, userID uint, tas
 		}
 	}
 	if err := s.store.Delete(ctx, taskID); err != nil {
-		return bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "delete generation task failed", err)
+		return bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "删除生成任务失败，请稍后重试", err)
 	}
 	prevStatus := ""
 	if task != nil {
@@ -258,7 +267,7 @@ func (s *generationTaskService) failDequeuedTask(taskID string, cause error) {
 		return
 	}
 	task.Status = GenerationTaskStatusFailed
-	task.Error = cause.Error()
+	task.Error = generationTaskErrorMessage(cause)
 	task.UpdatedAt = time.Now().Unix()
 	if err := s.store.Save(ctx, task); err != nil {
 		logger.Warn("mark dequeued generation task failed", zap.String("task_id", taskID), zap.Error(err))
@@ -331,7 +340,7 @@ func (s *generationTaskService) run(taskID string, req *GenerationRequest) {
 		task.Error = "任务已取消"
 	case genErr != nil:
 		task.Status = GenerationTaskStatusFailed
-		task.Error = genErr.Error()
+		task.Error = generationTaskErrorMessage(genErr)
 	default:
 		task.Status = GenerationTaskStatusCompleted
 		task.Result = resp
@@ -348,4 +357,19 @@ func (s *generationTaskService) run(taskID string, req *GenerationRequest) {
 		zap.String("status", string(task.Status)),
 		zap.String("error", task.Error),
 	)
+}
+
+// generationTaskErrorMessage 将生成任务内部错误映射为面向用户的中文提示
+func generationTaskErrorMessage(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, context.Canceled) {
+		return "任务已取消"
+	}
+	ce := bizerrors.Classify(err)
+	if ce.Kind == bizerrors.KindUnknown || ce.Kind == bizerrors.KindNotFound {
+		return "内容生成失败，请稍后重试"
+	}
+	return ce.Message
 }

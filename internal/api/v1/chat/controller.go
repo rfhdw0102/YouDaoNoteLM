@@ -36,7 +36,7 @@ func (ctrl *Controller) Create(c *gin.Context) {
 
 	var req request.CreateConversationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -111,7 +111,7 @@ func (ctrl *Controller) Update(c *gin.Context) {
 
 	var req request.UpdateConversationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -184,7 +184,7 @@ func (ctrl *Controller) SendMessage(c *gin.Context) {
 
 	var req request.SendMessageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 

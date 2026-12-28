@@ -64,9 +64,9 @@ func (c *markitdownClient) ConvertReader(filename string, reader io.Reader) (str
 	if resp.StatusCode != http.StatusOK {
 		respBody, readErr := io.ReadAll(resp.Body)
 		if readErr != nil {
-			return "", fmt.Errorf("MarkItDown返回错误 %d，且读取响应体失败: %w", resp.StatusCode, readErr)
+			return "", fmt.Errorf("MarkItDown 转换服务读取响应失败: %w", readErr)
 		}
-		return "", fmt.Errorf("MarkItDown返回错误 %d: %s", resp.StatusCode, string(respBody))
+		return "", fmt.Errorf("MarkItDown 转换服务请求失败: %w", NewUpstreamError("markitdown", resp.StatusCode, respBody))
 	}
 
 	respBody, err := io.ReadAll(resp.Body)
@@ -106,7 +106,8 @@ func (c *markitdownClient) ConvertFromURL(url string) (string, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("无法获取该网页内容")
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return "", fmt.Errorf("无法获取该网页内容: %w", NewUpstreamError("markitdown", resp.StatusCode, respBody))
 	}
 
 	respBody, err := io.ReadAll(resp.Body)

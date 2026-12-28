@@ -3,11 +3,17 @@ package response
 import (
 	stderrors "errors"
 	"math"
+	"strings"
+	"unicode"
 
 	"YoudaoNoteLm/pkg/errors"
+	"YoudaoNoteLm/pkg/logger"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
+
+const safeUnavailableMessage = "服务暂时不可用，请稍后重试"
 
 // Response 统一响应结构
 type Response struct {
@@ -34,11 +40,44 @@ func SuccessWithMessage(c *gin.Context, message string, data interface{}) {
 	})
 }
 
+// sanitizeResponseMessage 统一清洗错误出口 message，确保非空且为安全中文可读文案
+func sanitizeResponseMessage(code int, message string) string {
+	msg := errors.SanitizeUserMessage(message)
+	if msg == "" {
+		if code == errors.CodeInternalError || code == errors.CodeServiceUnavailable || code == errors.CodeInternalServiceError {
+			return safeUnavailableMessage
+		}
+		msg = errors.GetMessage(code)
+		if msg == "" || msg == "未知错误" {
+			return "请求处理失败，请稍后重试"
+		}
+	}
+	if !containsChinese(msg) {
+		if code == errors.CodeInternalError || code == errors.CodeServiceUnavailable || code == errors.CodeInternalServiceError {
+			return safeUnavailableMessage
+		}
+		if fallback := errors.GetMessage(code); fallback != "" && fallback != "未知错误" && containsChinese(fallback) {
+			return fallback
+		}
+		return "请求处理失败，请稍后重试"
+	}
+	return msg
+}
+
+func containsChinese(s string) bool {
+	for _, r := range strings.TrimSpace(s) {
+		if unicode.Is(unicode.Han, r) {
+			return true
+		}
+	}
+	return false
+}
+
 // Error 错误响应
 func Error(c *gin.Context, code int, message string) {
 	c.JSON(200, Response{
 		Code:    code,
-		Message: message,
+		Message: sanitizeResponseMessage(code, message),
 	})
 }
 
@@ -46,23 +85,27 @@ func Error(c *gin.Context, code int, message string) {
 func ErrorWithData(c *gin.Context, code int, message string, data interface{}) {
 	c.JSON(200, Response{
 		Code:    code,
-		Message: message,
+		Message: sanitizeResponseMessage(code, message),
 		Data:    data,
 	})
 }
 
-// BizError 业务错误响应
+// BizError 业务错误响应（统一出口：BizError 保留 code 与清洗后的 message，其余按 Classify 分类）
 func BizError(c *gin.Context, err error) {
-	var bizErr *errors.BizError
-	if stderrors.As(err, &bizErr) {
-		c.JSON(200, Response{
-			Code:    bizErr.Code,
-			Message: bizErr.Message,
-		})
+	if err == nil {
+		Error(c, errors.CodeInternalServiceError, safeUnavailableMessage)
 		return
 	}
-	// 其他错误类型，返回错误信息给前端
-	Error(c, errors.CodeInternalError, err.Error())
+
+	var bizErr *errors.BizError
+	if stderrors.As(err, &bizErr) && bizErr != nil {
+		Error(c, bizErr.Code, errors.SanitizeUserMessage(bizErr.Message))
+		return
+	}
+
+	logger.Error("请求处理失败", zap.Error(err))
+	classified := errors.Classify(err)
+	Error(c, classified.Code, classified.Message)
 }
 
 // BadRequest 400 错误
@@ -87,7 +130,7 @@ func NotFound(c *gin.Context, message string) {
 
 // InternalError 500 错误
 func InternalError(c *gin.Context, message string) {
-	Error(c, errors.CodeInternalError, message)
+	Error(c, errors.CodeInternalError, errors.SanitizeUserMessage(message))
 }
 
 // PageRequest 分页请求参数

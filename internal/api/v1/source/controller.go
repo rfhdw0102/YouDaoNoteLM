@@ -54,7 +54,7 @@ func (ctrl *Controller) List(c *gin.Context) {
 func (ctrl *Controller) GetByID(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
-		response.BadRequest(c, "无效的ID")
+		response.BadRequest(c, "无效的来源 ID")
 		return
 	}
 	id := uint(id64)
@@ -73,7 +73,7 @@ func (ctrl *Controller) GetByID(c *gin.Context) {
 func (ctrl *Controller) Rename(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
-		response.BadRequest(c, "无效的ID")
+		response.BadRequest(c, "无效的来源 ID")
 		return
 	}
 	id := uint(id64)
@@ -82,7 +82,7 @@ func (ctrl *Controller) Rename(c *gin.Context) {
 		Name string `json:"name" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -99,7 +99,7 @@ func (ctrl *Controller) Rename(c *gin.Context) {
 func (ctrl *Controller) Delete(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
-		response.BadRequest(c, "无效的ID")
+		response.BadRequest(c, "无效的来源 ID")
 		return
 	}
 	id := uint(id64)
@@ -117,7 +117,7 @@ func (ctrl *Controller) Delete(c *gin.Context) {
 func (ctrl *Controller) BatchDelete(c *gin.Context) {
 	var req request.BatchDeleteRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -153,7 +153,7 @@ func (ctrl *Controller) DeleteFailed(c *gin.Context) {
 func (ctrl *Controller) GetContent(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
-		response.BadRequest(c, "无效的ID")
+		response.BadRequest(c, "无效的来源 ID")
 		return
 	}
 	id := uint(id64)
@@ -172,7 +172,7 @@ func (ctrl *Controller) GetContent(c *gin.Context) {
 func (ctrl *Controller) GetOriginal(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
-		response.BadRequest(c, "无效的ID")
+		response.BadRequest(c, "无效的来源 ID")
 		return
 	}
 	id := uint(id64)
@@ -194,7 +194,7 @@ func (ctrl *Controller) GetOriginal(c *gin.Context) {
 func (ctrl *Controller) GetDownloadURL(c *gin.Context) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
-		response.BadRequest(c, "无效的ID")
+		response.BadRequest(c, "无效的来源 ID")
 		return
 	}
 	id := uint(id64)
@@ -246,7 +246,7 @@ func (ctrl *Controller) ReimportSelected(c *gin.Context) {
 func (ctrl *Controller) CreateFromNote(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == 0 {
-		response.Unauthorized(c, "user is not authenticated")
+		response.Unauthorized(c, "请先登录后再操作")
 		return
 	}
 
@@ -262,7 +262,7 @@ func (ctrl *Controller) CreateFromNote(c *gin.Context) {
 		Content string `json:"content" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -279,7 +279,7 @@ func (ctrl *Controller) CreateFromNote(c *gin.Context) {
 func (ctrl *Controller) DeleteByNote(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == 0 {
-		response.Unauthorized(c, "user is not authenticated")
+		response.Unauthorized(c, "请先登录后再操作")
 		return
 	}
 
@@ -294,7 +294,7 @@ func (ctrl *Controller) DeleteByNote(c *gin.Context) {
 		Title string `json:"title" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 

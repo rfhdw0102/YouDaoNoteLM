@@ -1,19 +1,22 @@
 package asr
 
 import (
-	"YoudaoNoteLm/internal/service/external/storage"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
-
-	"YoudaoNoteLm/pkg/logger"
+	"unicode"
 
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk"
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/auth/credentials"
 	"github.com/aliyun/alibaba-cloud-sdk-go/sdk/requests"
 	"go.uber.org/zap"
+
+	"YoudaoNoteLm/internal/service/external"
+	"YoudaoNoteLm/internal/service/external/storage"
+	bizerrors "YoudaoNoteLm/pkg/errors"
+	"YoudaoNoteLm/pkg/logger"
 )
 
 const (
@@ -117,7 +120,7 @@ func (s *aliyunNLSASRService) validateCredentials() error {
 		if strings.Contains(errStr, "InvalidAccessKeyId") ||
 			strings.Contains(errStr, "SignatureDoesNotMatch") ||
 			strings.Contains(errStr, "Forbidden.AccessKeyDisabled") {
-			return fmt.Errorf("AccessKey 凭证无效: %s", errStr)
+			return fmt.Errorf("AccessKey 凭证无效或已禁用，请检查 AccessKey 配置")
 		}
 		return fmt.Errorf("连接阿里云失败: %w", err)
 	}
@@ -126,7 +129,7 @@ func (s *aliyunNLSASRService) validateCredentials() error {
 	body := resp.GetHttpContentString()
 	var result map[string]interface{}
 	if err := json.Unmarshal([]byte(body), &result); err != nil {
-		return fmt.Errorf("解析阿里云响应失败: %s", body)
+		return fmt.Errorf("解析阿里云响应失败")
 	}
 
 	statusText, _ := result["StatusText"].(string)
@@ -143,7 +146,7 @@ func (s *aliyunNLSASRService) validateCredentials() error {
 		// 假 URL 不应成功，但也算凭证通过
 		return nil
 	case "":
-		return fmt.Errorf("阿里云响应异常，未返回状态: %s", body)
+		return fmt.Errorf("阿里云 ASR 响应异常，请稍后重试")
 	}
 
 	// 其他错误码：AppKey 无效、参数错误等，返回友好提示让用户判断
@@ -242,7 +245,7 @@ func (s *aliyunNLSASRService) submitTask(audioURL string) (string, error) {
 	)
 
 	if postResponse.GetHttpStatus() != 200 {
-		return "", fmt.Errorf("提交转写任务返回错误 HTTP %d", postResponse.GetHttpStatus())
+		return "", fmt.Errorf("提交转写任务失败: %w", external.NewUpstreamError("aliyun-asr", postResponse.GetHttpStatus(), []byte(postResponseContent)))
 	}
 
 	var postMapResult map[string]interface{}
@@ -288,7 +291,7 @@ func (s *aliyunNLSASRService) pollResult(taskID string) (string, error) {
 
 		getResponseContent := getResponse.GetHttpContentString()
 		if getResponse.GetHttpStatus() != 200 {
-			return "", fmt.Errorf("查询转写结果返回错误 HTTP %d", getResponse.GetHttpStatus())
+			return "", fmt.Errorf("查询转写结果失败: %w", external.NewUpstreamError("aliyun-asr", getResponse.GetHttpStatus(), []byte(getResponseContent)))
 		}
 
 		var getMapResult map[string]interface{}
@@ -374,6 +377,20 @@ func friendlyASRError(input string) string {
 			return m.message
 		}
 	}
-	// 未知错误码，返回原始值（便于排查又不至于完全看不懂）
-	return input
+	// 未知错误码不直接外抛英文/技术详情，统一给安全中文提示（原文已在调用处日志记录）
+	return sanitizeShortChineseHint(input)
+}
+
+func sanitizeShortChineseHint(s string) string {
+	hasHan := false
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) {
+			hasHan = true
+			break
+		}
+	}
+	if hasHan {
+		return bizerrors.SanitizeUserMessage(s)
+	}
+	return "语音识别服务处理失败，请稍后重试"
 }

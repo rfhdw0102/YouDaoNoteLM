@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"YoudaoNoteLm/internal/service/external"
 	"net/url"
 )
 
@@ -70,7 +72,7 @@ func (e *BingEngine) Search(query string, limit int) ([]SearchResultItem, error)
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Bing API 返回错误 %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("Bing 搜索服务请求失败: %w", external.NewUpstreamError("bing-search", resp.StatusCode, body))
 	}
 
 	var result bingResponse

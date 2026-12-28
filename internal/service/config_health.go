@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	"YoudaoNoteLm/internal/model/entity"
 	"YoudaoNoteLm/internal/service/external"
@@ -16,6 +17,7 @@ import (
 	"YoudaoNoteLm/internal/service/external/embedding"
 	"YoudaoNoteLm/internal/service/external/reranker"
 	"YoudaoNoteLm/internal/service/external/search"
+	bizerrors "YoudaoNoteLm/pkg/errors"
 	"YoudaoNoteLm/pkg/logger"
 
 	"go.uber.org/zap"
@@ -26,7 +28,7 @@ type HealthCheckResult struct {
 	Healthy   bool   `json:"healthy"`          // 是否健康
 	Message   string `json:"message"`          // 结果描述
 	LatencyMs int64  `json:"latency_ms"`       // 检查耗时（毫秒）
-	Detail    string `json:"detail,omitempty"` // 详细信息
+	Detail    string `json:"detail,omitempty"` // 详细信息（仅放安全的下一步操作建议）
 }
 
 // ConfigHealthChecker 配置健康检查器
@@ -42,7 +44,7 @@ func NewConfigHealthChecker() *ConfigHealthChecker {
 }
 
 // TestConfig 测试配置连通性
-// configType: "llm", "search", "asr", "embedding"
+// configType: "llm", "search", "asr", "embedding", "reranker"
 func (h *ConfigHealthChecker) TestConfig(configType string, config *entity.UserConfig) *HealthCheckResult {
 	start := time.Now()
 
@@ -62,24 +64,103 @@ func (h *ConfigHealthChecker) TestConfig(configType string, config *entity.UserC
 	default:
 		result = &HealthCheckResult{
 			Healthy: false,
-			Message: fmt.Sprintf("不支持的配置类型: %s", configType),
+			Message: fmt.Sprintf("不支持的配置类型: %s", sanitizeTypeLabel(configType)),
 		}
 	}
 
+	result.Message = bizerrors.SanitizeUserMessage(result.Message)
+	if result.Message == "" {
+		result.Message = "服务暂时不可用，请稍后重试"
+	}
+	result.Detail = sanitizeHealthDetail(result.Detail)
 	result.LatencyMs = time.Since(start).Milliseconds()
 	return result
+}
+
+// sanitizeTypeLabel 过滤配置类型回显中的特殊字符
+func sanitizeTypeLabel(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > 32 {
+		s = s[:32]
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// sanitizeHealthDetail 确保 detail 只包含安全的下一步操作建议（绝不回显 URL、上游 body、Key 或英文技术错误）
+func sanitizeHealthDetail(detail string) string {
+	trimmed := strings.TrimSpace(detail)
+	if trimmed == "" {
+		return ""
+	}
+	// 允许的格式示例："请将向量维度修改为 1536"
+	if strings.HasPrefix(trimmed, "请将向量维度修改为 ") {
+		numPart := strings.TrimSpace(strings.TrimPrefix(trimmed, "请将向量维度修改为 "))
+		allDigits := numPart != ""
+		for _, r := range numPart {
+			if r < '0' || r > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			return trimmed
+		}
+	}
+	return bizerrors.SanitizeUserMessage(trimmed)
+}
+
+// buildUpstreamCheckError 通过 StatusInfo 构造带真实状态码与响应体的 UpstreamError 供 Classify 使用
+func buildUpstreamCheckError(serviceName string, statusCode int, body []byte) error {
+	return external.NewUpstreamError(serviceName, statusCode, body)
+}
+
+// resultFromClassifiedError 将分类后的错误转换为健康检查结果（Detail 不泄漏原始错误）
+func resultFromClassifiedError(ce bizerrors.ClassifiedError, allowTransientRateLimit bool) *HealthCheckResult {
+	if ce.Kind == bizerrors.KindRateLimit && allowTransientRateLimit {
+		return &HealthCheckResult{
+			Healthy: true,
+			Message: "配置可连通，但当前触发服务商限流，请稍后重试",
+			Detail:  "",
+		}
+	}
+	res := &HealthCheckResult{
+		Healthy: false,
+		Message: ce.Message,
+		Detail:  "",
+	}
+	switch ce.Kind {
+	case bizerrors.KindAuth:
+		// 保留「API Key」引导语义便于用户理解，同时保留「认证失败」分类文案
+		res.Message = ce.Message
+	case bizerrors.KindTimeout:
+		res.Detail = "请检查 API 地址是否正确或网络是否可达"
+	case bizerrors.KindModelNotFound:
+		res.Detail = "请前往「设置」核对模型名称是否已开通"
+	case bizerrors.KindConflict, bizerrors.KindNotFound:
+		res.Detail = "请检查配置参数是否正确"
+	}
+	return res
 }
 
 // testLLM 测试 LLM 配置
 // 策略：调用 /models 端点验证 API Key（不调用模型，快速）
 func (h *ConfigHealthChecker) testLLM(config *entity.UserConfig) *HealthCheckResult {
+	if config == nil {
+		return &HealthCheckResult{Healthy: false, Message: "配置不能为空"}
+	}
 	if config.Provider == "anthropic" {
 		return h.testLLMAnthropic(config)
 	}
 	return h.testLLMOpenAICompatible(config)
 }
 
-// testLLMOpenAICompatible 测试 OpenAI 兼容的 LLM 服务
+// testLLMOpenAICompatible 测试 [OI] 兼容的 LLM 服务
 // 使用 GET /models 端点，只需验证 API Key，不调用模型推理
 func (h *ConfigHealthChecker) testLLMOpenAICompatible(config *entity.UserConfig) *HealthCheckResult {
 	apiURL := h.resolveAPIURL(config.Provider, config.APIURL)
@@ -95,7 +176,7 @@ func (h *ConfigHealthChecker) testLLMOpenAICompatible(config *entity.UserConfig)
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
-		return &HealthCheckResult{Healthy: false, Message: "创建请求失败"}
+		return &HealthCheckResult{Healthy: false, Message: "API 地址格式不正确"}
 	}
 	req.Header.Set("Authorization", "Bearer "+config.APIKey)
 
@@ -107,40 +188,42 @@ func (h *ConfigHealthChecker) testLLMOpenAICompatible(config *entity.UserConfig)
 	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return &HealthCheckResult{Healthy: false, Message: "连接超时（5s）", Detail: "API 服务不可达"}
+			return &HealthCheckResult{Healthy: false, Message: "服务响应超时，请稍后重试", Detail: "请检查 API 地址是否正确或网络是否可达"}
 		}
-		return &HealthCheckResult{Healthy: false, Message: "连接失败", Detail: err.Error()}
+		ce := bizerrors.Classify(err)
+		return resultFromClassifiedError(ce, true)
 	}
 	defer func() {
-		if err := resp.Body.Close(); err != nil {
-			logger.Warn("关闭 HTTP 响应体失败", zap.String("url", url), zap.Error(err))
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			logger.Warn("关闭 HTTP 响应体失败", zap.Error(closeErr))
 		}
 	}()
 
-	respBody, readErr := io.ReadAll(resp.Body)
+	respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 	if readErr != nil {
-		return &HealthCheckResult{Healthy: false, Message: "读取响应失败", Detail: readErr.Error()}
+		return &HealthCheckResult{Healthy: false, Message: "服务暂时不可用，请稍后重试"}
 	}
 
-	if resp.StatusCode == 401 || resp.StatusCode == 403 {
-		return &HealthCheckResult{
-			Healthy: false,
-			Message: "API Key 无效或无权限",
-			Detail:  fmt.Sprintf("HTTP %d", resp.StatusCode),
+	// 非 2xx 且非回退可达性场景时优先按 Classify 精确分类（欠费 401/400/429、Key 无效 401、限流 429、模型 404、5xx）
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// 404/405 在 /models 不支持时尝试回退可达性检查
+		if resp.StatusCode == 404 || resp.StatusCode == 405 {
+			lowerBody := strings.ToLower(string(respBody))
+			modelMissing := strings.Contains(lowerBody, "model_not_found") || strings.Contains(lowerBody, "model not found") ||
+				(strings.Contains(lowerBody, "model") && strings.Contains(lowerBody, "does not exist"))
+			if !containsQuotaSignal(respBody) && !modelMissing {
+				return h.fallbackReachabilityCheck(apiURL)
+			}
 		}
-	}
-	if resp.StatusCode == 429 {
-		return &HealthCheckResult{
-			Healthy: true,
-			Message: "配置正确（当前被限流，但连通性正常）",
-		}
+		ce := bizerrors.Classify(buildUpstreamCheckError("llm", resp.StatusCode, respBody))
+		return resultFromClassifiedError(ce, true)
 	}
 
 	// 检查是否返回了模型列表
 	var modelsResp struct {
 		Data []interface{} `json:"data"`
 	}
-	if err := json.Unmarshal(respBody, &modelsResp); err == nil {
+	if err := json.Unmarshal(respBody, &modelsResp); err == nil && modelsResp.Data != nil {
 		// 成功获取模型列表
 		msg := fmt.Sprintf("API 连通正常，共 %d 个可用模型", len(modelsResp.Data))
 		if config.Model != "" {
@@ -159,34 +242,31 @@ func (h *ConfigHealthChecker) testLLMOpenAICompatible(config *entity.UserConfig)
 			} else {
 				return &HealthCheckResult{
 					Healthy: false,
-					Message: fmt.Sprintf("API 连通正常，但模型 %s 不存在", config.Model),
-					Detail:  fmt.Sprintf("可用模型数: %d", len(modelsResp.Data)),
+					Message: fmt.Sprintf("API 连通正常，但模型 %s 不存在或未开通", config.Model),
+					Detail:  "请前往「设置」核对模型名称是否已开通",
 				}
 			}
 		}
 		return &HealthCheckResult{Healthy: true, Message: msg}
 	}
 
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return &HealthCheckResult{Healthy: true, Message: "API 连通正常"}
-	}
+	return &HealthCheckResult{Healthy: true, Message: "API 连通正常"}
+}
 
-	// /models 不支持时，回退到简单可达性检查
-	if resp.StatusCode == 404 || resp.StatusCode == 405 {
-		return h.fallbackReachabilityCheck(apiURL)
-	}
-
-	return &HealthCheckResult{
-		Healthy: false,
-		Message: fmt.Sprintf("API 返回异常状态码 %d", resp.StatusCode),
-		Detail:  truncate(string(respBody), 200),
-	}
+func containsQuotaSignal(body []byte) bool {
+	s := strings.ToLower(string(body))
+	return strings.Contains(s, "overdue") || strings.Contains(s, "quota") || strings.Contains(s, "arrearage") || strings.Contains(s, "good standing")
 }
 
 // fallbackReachabilityCheck 回退的可达性检查
 func (h *ConfigHealthChecker) fallbackReachabilityCheck(apiURL string) *HealthCheckResult {
 	if err := checkHTTPReachable(apiURL, 3*time.Second); err != nil {
-		return &HealthCheckResult{Healthy: false, Message: "API 地址不可达", Detail: err.Error()}
+		ce := bizerrors.Classify(err)
+		res := resultFromClassifiedError(ce, true)
+		if res.Message == "服务暂时不可用，请稍后重试" {
+			res.Message = "API 地址不可达，请检查 API 地址与网络连接"
+		}
+		return res
 	}
 	return &HealthCheckResult{Healthy: true, Message: "API 地址可达（无法验证 API Key）"}
 }
@@ -214,11 +294,11 @@ func (h *ConfigHealthChecker) testLLMAnthropic(config *entity.UserConfig) *Healt
 
 	body, err := json.Marshal(reqBody)
 	if err != nil {
-		return &HealthCheckResult{Healthy: false, Message: "序列化请求体失败", Detail: err.Error()}
+		return &HealthCheckResult{Healthy: false, Message: "序列化请求体失败"}
 	}
 	req, err := http.NewRequest("POST", url, strings.NewReader(string(body)))
 	if err != nil {
-		return &HealthCheckResult{Healthy: false, Message: "创建请求失败"}
+		return &HealthCheckResult{Healthy: false, Message: "API 地址格式不正确"}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-api-key", config.APIKey)
@@ -232,36 +312,28 @@ func (h *ConfigHealthChecker) testLLMAnthropic(config *entity.UserConfig) *Healt
 	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return &HealthCheckResult{Healthy: false, Message: "连接超时（5s）", Detail: "Claude API 不可达"}
+			return &HealthCheckResult{Healthy: false, Message: "服务响应超时，请稍后重试"}
 		}
-		return &HealthCheckResult{Healthy: false, Message: "连接失败", Detail: err.Error()}
+		ce := bizerrors.Classify(err)
+		return resultFromClassifiedError(ce, true)
 	}
 	defer func() {
-		if err := resp.Body.Close(); err != nil {
-			logger.Warn("关闭 HTTP 响应体失败", zap.String("url", url), zap.Error(err))
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			logger.Warn("关闭 HTTP 响应体失败", zap.Error(closeErr))
 		}
 	}()
 
-	if resp.StatusCode == 401 || resp.StatusCode == 403 {
-		return &HealthCheckResult{
-			Healthy: false,
-			Message: "API Key 无效或无权限",
-			Detail:  fmt.Sprintf("HTTP %d", resp.StatusCode),
-		}
-	}
+	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 
-	// 400 = 参数错误但 Key 正确（我们故意发了无效的 model）
 	if resp.StatusCode == 400 {
+		// 400 可能是参数错误（Key 正确），也可能是欠费/额度不足，必须先判欠费
+		ce := bizerrors.Classify(buildUpstreamCheckError("anthropic", resp.StatusCode, respBody))
+		if ce.Kind == bizerrors.KindQuota || ce.Kind == bizerrors.KindAuth || ce.Kind == bizerrors.KindModelNotFound {
+			return resultFromClassifiedError(ce, true)
+		}
 		return &HealthCheckResult{
 			Healthy: true,
 			Message: "Claude API 连通正常，API Key 有效",
-		}
-	}
-
-	if resp.StatusCode == 429 {
-		return &HealthCheckResult{
-			Healthy: true,
-			Message: "配置正确（当前被限流，但连通性正常）",
 		}
 	}
 
@@ -269,30 +341,30 @@ func (h *ConfigHealthChecker) testLLMAnthropic(config *entity.UserConfig) *Healt
 		return &HealthCheckResult{Healthy: true, Message: "Claude API 连通正常"}
 	}
 
-	respBody, readErr := io.ReadAll(resp.Body)
-	if readErr != nil {
-		return &HealthCheckResult{Healthy: false, Message: "读取响应失败", Detail: readErr.Error()}
-	}
-	return &HealthCheckResult{
-		Healthy: false,
-		Message: fmt.Sprintf("Claude API 返回异常状态码 %d", resp.StatusCode),
-		Detail:  truncate(string(respBody), 200),
-	}
+	ce := bizerrors.Classify(buildUpstreamCheckError("anthropic", resp.StatusCode, respBody))
+	return resultFromClassifiedError(ce, true)
 }
 
 // testSearch 测试搜索配置
 // 策略：发起真实的测试搜索请求验证配置有效性
 func (h *ConfigHealthChecker) testSearch(config *entity.UserConfig) *HealthCheckResult {
+	if config == nil {
+		return &HealthCheckResult{Healthy: false, Message: "配置不能为空"}
+	}
 	sc := external.NewServiceConfigFromEntity(
 		config.Provider, config.APIURL, config.APIKey, config.Model, config.ExtraConfig)
 
 	// 通过 Registry 创建搜索引擎实例
 	engineInterface, err := h.registry.Create("search", config.Provider, sc)
 	if err != nil {
+		ce := bizerrors.Classify(err)
+		msg := "搜索配置格式错误，请检查服务商与 API 地址"
+		if ce.Kind != bizerrors.KindUnknown {
+			msg = ce.Message
+		}
 		return &HealthCheckResult{
 			Healthy: false,
-			Message: "配置格式错误",
-			Detail:  err.Error(),
+			Message: msg,
 		}
 	}
 
@@ -301,30 +373,27 @@ func (h *ConfigHealthChecker) testSearch(config *entity.UserConfig) *HealthCheck
 	if !ok {
 		return &HealthCheckResult{
 			Healthy: false,
-			Message: "搜索引擎类型断言失败",
+			Message: "搜索引擎类型不支持",
 		}
 	}
 
 	// 发起真实的测试搜索请求
 	_, err = engine.Search("test connectivity", 1)
 	if err != nil {
-		return &HealthCheckResult{
-			Healthy: false,
-			Message: "搜索 API 连接失败",
-			Detail:  err.Error(),
-		}
+		ce := bizerrors.Classify(err)
+		return resultFromClassifiedError(ce, true)
 	}
 
 	return &HealthCheckResult{
 		Healthy: true,
-		Message: fmt.Sprintf("搜索 API 连通正常（%s）", config.Provider),
+		Message: fmt.Sprintf("搜索 API 连通正常（%s）", sanitizeTypeLabel(config.Provider)),
 	}
 }
 
 // testASR 测试 ASR 配置
 // 策略：验证配置格式 + 验证 API 凭证有效性
 func (h *ConfigHealthChecker) testASR(config *entity.UserConfig) *HealthCheckResult {
-	if config.Provider == "" {
+	if config == nil || config.Provider == "" {
 		return &HealthCheckResult{Healthy: false, Message: "服务商为空"}
 	}
 
@@ -332,10 +401,14 @@ func (h *ConfigHealthChecker) testASR(config *entity.UserConfig) *HealthCheckRes
 		config.Provider, config.APIURL, config.APIKey, config.Model, config.ExtraConfig)
 	_, err := h.registry.Create("asr", config.Provider, sc)
 	if err != nil {
+		ce := bizerrors.Classify(err)
+		msg := "ASR 配置格式错误，请检查必填参数"
+		if ce.Kind != bizerrors.KindUnknown {
+			msg = ce.Message
+		}
 		return &HealthCheckResult{
 			Healthy: false,
-			Message: "配置格式错误",
-			Detail:  err.Error(),
+			Message: msg,
 		}
 	}
 
@@ -352,7 +425,7 @@ func (h *ConfigHealthChecker) testASR(config *entity.UserConfig) *HealthCheckRes
 		url := strings.TrimRight(apiURL, "/") + "/models"
 		req, err := http.NewRequest("GET", url, nil)
 		if err != nil {
-			return &HealthCheckResult{Healthy: false, Message: "创建请求失败"}
+			return &HealthCheckResult{Healthy: false, Message: "API 地址格式不正确"}
 		}
 		req.Header.Set("Authorization", "Bearer "+config.APIKey)
 
@@ -363,35 +436,24 @@ func (h *ConfigHealthChecker) testASR(config *entity.UserConfig) *HealthCheckRes
 		client := &http.Client{Timeout: 5 * time.Second}
 		resp, err := client.Do(req)
 		if err != nil {
-			if ctx.Err() == context.DeadlineExceeded {
-				return &HealthCheckResult{Healthy: false, Message: "连接超时（5s）"}
+			ce := bizerrors.Classify(err)
+			if ce.Kind == bizerrors.KindUnknown {
+				return &HealthCheckResult{Healthy: false, Message: "连接失败，请检查 API 地址是否正确"}
 			}
-			return &HealthCheckResult{Healthy: false, Message: "连接失败", Detail: err.Error()}
+			return resultFromClassifiedError(ce, true)
 		}
 		defer func() {
-			if err := resp.Body.Close(); err != nil {
-				logger.Warn("关闭 HTTP 响应体失败", zap.String("url", url), zap.Error(err))
+			if closeErr := resp.Body.Close(); closeErr != nil {
+				logger.Warn("关闭 HTTP 响应体失败", zap.Error(closeErr))
 			}
 		}()
 
-		if resp.StatusCode == 401 || resp.StatusCode == 403 {
-			return &HealthCheckResult{
-				Healthy: false,
-				Message: "API Key 无效或无权限",
-				Detail:  fmt.Sprintf("HTTP %d", resp.StatusCode),
-			}
-		}
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return &HealthCheckResult{Healthy: true, Message: "ASR API 连通正常，API Key 有效"}
 		}
-		if resp.StatusCode == 429 {
-			return &HealthCheckResult{Healthy: true, Message: "配置正确（当前被限流，但连通性正常）"}
-		}
-
-		return &HealthCheckResult{
-			Healthy: false,
-			Message: fmt.Sprintf("ASR API 返回异常状态码 %d", resp.StatusCode),
-		}
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+		ce := bizerrors.Classify(buildUpstreamCheckError("asr", resp.StatusCode, respBody))
+		return resultFromClassifiedError(ce, true)
 	}
 
 	// 阿里云 NLS：验证 AccessKey 凭证
@@ -402,8 +464,7 @@ func (h *ConfigHealthChecker) testASR(config *entity.UserConfig) *HealthCheckRes
 			if err := json.Unmarshal([]byte(config.ExtraConfig), &extraConfig); err != nil {
 				return &HealthCheckResult{
 					Healthy: false,
-					Message: "阿里云 ASR 扩展配置格式错误",
-					Detail:  err.Error(),
+					Message: "阿里云 ASR 扩展配置格式错误，请检查 JSON 格式",
 				}
 			}
 		}
@@ -418,8 +479,7 @@ func (h *ConfigHealthChecker) testASR(config *entity.UserConfig) *HealthCheckRes
 		if accessKeyID == "" || accessKeySecret == "" || appKey == "" {
 			return &HealthCheckResult{
 				Healthy: false,
-				Message: "阿里云 ASR 配置不完整",
-				Detail:  "access_key_id, access_key_secret, app_key 均为必填",
+				Message: "阿里云 ASR 配置不完整，access_key_id、access_key_secret、app_key 均为必填",
 			}
 		}
 
@@ -428,17 +488,20 @@ func (h *ConfigHealthChecker) testASR(config *entity.UserConfig) *HealthCheckRes
 		if client == nil {
 			return &HealthCheckResult{
 				Healthy: false,
-				Message: "创建阿里云 ASR 客户端失败",
-				Detail:  "AccessKey 凭证格式非法或 SDK 初始化失败",
+				Message: "创建阿里云 ASR 客户端失败，请检查 AccessKey 凭证格式",
 			}
 		}
 
 		// 真实验证凭证：发送轻量请求到阿里云触发鉴权
 		if err := asr.ValidateAliyunCredentials(client); err != nil {
+			logger.Warn("阿里云 ASR 凭证验证失败", zap.Error(err))
+			ce := bizerrors.Classify(err)
+			if ce.Kind != bizerrors.KindUnknown {
+				return resultFromClassifiedError(ce, true)
+			}
 			return &HealthCheckResult{
 				Healthy: false,
-				Message: "阿里云 ASR 凭证验证失败",
-				Detail:  err.Error(),
+				Message: bizerrors.SanitizeUserMessage(err.Error()),
 			}
 		}
 
@@ -451,13 +514,16 @@ func (h *ConfigHealthChecker) testASR(config *entity.UserConfig) *HealthCheckRes
 	// 其他 ASR 服务：仅验证配置格式（未实现真实连通性检查，不轻易放行）
 	return &HealthCheckResult{
 		Healthy: false,
-		Message: fmt.Sprintf("ASR 服务商 %s 暂不支持测试连接", config.Provider),
+		Message: fmt.Sprintf("ASR 服务商 %s 暂不支持测试连接", sanitizeTypeLabel(config.Provider)),
 	}
 }
 
 // testEmbedding 测试 Embedding 配置
-// 策略：实际调用 embedding API，验证 API Key 有效性 + 向量维度是否匹配
+// 策略：先对 APIURL 发轻量 HTTP POST /embeddings 预检获得精确状态码与错误码，再验证向量维度
 func (h *ConfigHealthChecker) testEmbedding(config *entity.UserConfig) *HealthCheckResult {
+	if config == nil {
+		return &HealthCheckResult{Healthy: false, Message: "配置不能为空"}
+	}
 	apiURL := h.resolveAPIURL(config.Provider, config.APIURL)
 	if apiURL == "" {
 		return &HealthCheckResult{Healthy: false, Message: "API 地址为空"}
@@ -475,13 +541,42 @@ func (h *ConfigHealthChecker) testEmbedding(config *entity.UserConfig) *HealthCh
 		configuredDimensions = *config.Dimensions
 	}
 
-	// 根据 provider 类型创建 embedding 服务
+	// 火山引擎 Ark multi_modal 接口路径不同，非 Ark 的 [OI] 兼容接口先做 HTTP 预检以获取精确 HTTP 状态码与上游错误码
+	if config.Provider != "volcengine" && config.Provider != "doubao" {
+		endpoint := strings.TrimRight(apiURL, "/") + "/embeddings"
+		payload := map[string]interface{}{
+			"model":           config.Model,
+			"input":           []string{"connectivity test"},
+			"encoding_format": "float",
+		}
+		if configuredDimensions > 0 {
+			payload["dimensions"] = configuredDimensions
+		}
+		bodyBytes, marshalErr := json.Marshal(payload)
+		if marshalErr == nil {
+			preflightRes, preflightVector := h.preflightEmbeddingHTTP(endpoint, config.APIKey, bodyBytes)
+			if preflightRes != nil {
+				return preflightRes
+			}
+			if len(preflightVector) > 0 {
+				actualDimensions := len(preflightVector)
+				return h.checkEmbeddingDimensionAndSummary(config, configuredDimensions, actualDimensions)
+			}
+		}
+	}
+
+	// 根据 provider 类型创建 embedding 服务（Ark 或预检降级路径）
 	embedService, err := h.createEmbeddingService(config)
 	if err != nil {
+		logger.Warn("创建 Embedding 服务失败", zap.Error(err))
+		ce := bizerrors.Classify(err)
+		msg := ce.Message
+		if ce.Kind == bizerrors.KindUnknown {
+			msg = "创建 Embedding 服务失败，请检查配置参数"
+		}
 		return &HealthCheckResult{
 			Healthy: false,
-			Message: "创建 Embedding 服务失败",
-			Detail:  err.Error(),
+			Message: msg,
 		}
 	}
 
@@ -489,57 +584,15 @@ func (h *ConfigHealthChecker) testEmbedding(config *entity.UserConfig) *HealthCh
 	testText := "Hello, this is a connectivity test."
 	vector, err := embedService.Embed(testText)
 	if err != nil {
-		// 解析错误信息，提供有用的反馈
-		errMsg := err.Error()
-
-		// 常见错误处理
-		if strings.Contains(errMsg, "401") || strings.Contains(errMsg, "403") || strings.Contains(errMsg, "Unauthorized") {
-			return &HealthCheckResult{
-				Healthy: false,
-				Message: "API Key 无效或无权限",
-				Detail:  errMsg,
-			}
-		}
-		if strings.Contains(errMsg, "429") || strings.Contains(errMsg, "rate_limit") {
-			return &HealthCheckResult{
-				Healthy: true,
-				Message: "配置正确（当前被限流，但连通性正常）",
-				Detail:  errMsg,
-			}
-		}
-		if strings.Contains(errMsg, "model_not_found") || strings.Contains(errMsg, "does not exist") {
-			return &HealthCheckResult{
-				Healthy: false,
-				Message: fmt.Sprintf("模型 %s 不存在", config.Model),
-				Detail:  errMsg,
-			}
-		}
-		if strings.Contains(errMsg, "dimension") || strings.Contains(errMsg, "dimensions") {
-			// 尝试从错误信息中解析支持的维度列表
-			// 格式示例: "its value should be in [64, 128, 256, 512, 768, 1024, 1536, 2048, 3072]"
-			supportedDims := parseSupportedDimensions(errMsg)
-			if supportedDims != "" {
-				return &HealthCheckResult{
-					Healthy: false,
-					Message: fmt.Sprintf("向量维度错误，该向量模型支持 %s 维度，请更改后重试", supportedDims),
-				}
-			}
-			return &HealthCheckResult{
-				Healthy: false,
-				Message: "向量维度配置错误",
-				Detail:  errMsg,
-			}
-		}
-
-		return &HealthCheckResult{
-			Healthy: false,
-			Message: "Embedding API 调用失败",
-			Detail:  errMsg,
-		}
+		logger.Warn("Embedding 测试调用失败", zap.Error(err))
+		return h.classifyEmbeddingError(err)
 	}
 
-	// 验证返回的向量维度
 	actualDimensions := len(vector)
+	return h.checkEmbeddingDimensionAndSummary(config, configuredDimensions, actualDimensions)
+}
+
+func (h *ConfigHealthChecker) checkEmbeddingDimensionAndSummary(config *entity.UserConfig, configuredDimensions, actualDimensions int) *HealthCheckResult {
 	if configuredDimensions > 0 && actualDimensions != configuredDimensions {
 		return &HealthCheckResult{
 			Healthy: false,
@@ -547,16 +600,120 @@ func (h *ConfigHealthChecker) testEmbedding(config *entity.UserConfig) *HealthCh
 			Detail:  fmt.Sprintf("请将向量维度修改为 %d", actualDimensions),
 		}
 	}
-
-	// 测试通过
 	msg := fmt.Sprintf("Embedding API 连通正常（模型: %s, 维度: %d）", config.Model, actualDimensions)
 	return &HealthCheckResult{Healthy: true, Message: msg}
+}
+
+// preflightEmbeddingHTTP 直接对 APIURL + /embeddings 发轻量 POST，获取精确状态码与响应体做 Classify 分类。
+// 返回 (非 nil 的结果表示测试已结束；nil + vector 表示预检成功可直接检查维度；nil + nil 表示需降级到 SDK 路径)
+func (h *ConfigHealthChecker) preflightEmbeddingHTTP(endpoint, apiKey string, body []byte) (*HealthCheckResult, []float64) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(string(body)))
+	if err != nil {
+		return &HealthCheckResult{Healthy: false, Message: "API 地址格式不正确"}, nil
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		logger.Warn("Embedding 预检请求失败", zap.Error(err))
+		ce := bizerrors.Classify(err)
+		if ce.Kind == bizerrors.KindUnknown {
+			return &HealthCheckResult{Healthy: false, Message: "服务暂时不可用，请稍后重试"}, nil
+		}
+		return resultFromClassifiedError(ce, true), nil
+	}
+	defer func() {
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			logger.Warn("关闭 HTTP 响应体失败", zap.Error(closeErr))
+		}
+	}()
+
+	respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+	if readErr != nil {
+		return &HealthCheckResult{Healthy: false, Message: "服务暂时不可用，请稍后重试"}, nil
+	}
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		vector, ok := parseFirstEmbeddingVector(respBody)
+		if ok {
+			return nil, vector
+		}
+		// 非标准 200 body（例如自定义兼容网关回包结构不同）→ 交给 SDK Embed 再确认一次
+		return nil, nil
+	}
+
+	logger.Warn("Embedding 预检返回非 2xx",
+		zap.Int("status", resp.StatusCode),
+		zap.String("body", string(respBody)),
+	)
+	ce := bizerrors.Classify(buildUpstreamCheckError("embedding", resp.StatusCode, respBody))
+	res := resultFromClassifiedError(ce, true)
+
+	// 欠费/quota 即使返回 429 也必须 Healthy=false（Classify 已将欠费排在限流之前）
+	if ce.Kind == bizerrors.KindDimension {
+		dimsList := parseSupportedDimensions(string(respBody))
+		if dimsList != "" {
+			res.Message = fmt.Sprintf("向量维度错误，该向量模型支持 %s 维度，请更改后重试", dimsList)
+			res.Detail = ""
+		} else {
+			res.Message = "向量维度配置错误，请检查 Embedding 维度配置"
+			res.Detail = ""
+		}
+	}
+	// 模型不存在时给出更贴近配置的提示
+	if ce.Kind == bizerrors.KindModelNotFound {
+		res.Message = "配置的模型不存在或未开通，请前往「设置」检查模型名称"
+	}
+	return res, nil
+}
+
+func parseFirstEmbeddingVector(body []byte) ([]float64, bool) {
+	var parsed struct {
+		Data []struct {
+			Embedding []float64 `json:"embedding"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil || len(parsed.Data) == 0 {
+		return nil, false
+	}
+	vec := parsed.Data[0].Embedding
+	if vec == nil {
+		vec = []float64{}
+	}
+	return vec, true
+}
+
+func (h *ConfigHealthChecker) classifyEmbeddingError(err error) *HealthCheckResult {
+	ce := bizerrors.Classify(err)
+	if ce.Kind == bizerrors.KindRateLimit {
+		return resultFromClassifiedError(ce, true)
+	}
+	if ce.Kind == bizerrors.KindDimension || strings.Contains(strings.ToLower(err.Error()), "dimension") {
+		errMsg := err.Error()
+		supportedDims := parseSupportedDimensions(errMsg)
+		if supportedDims != "" {
+			return &HealthCheckResult{
+				Healthy: false,
+				Message: fmt.Sprintf("向量维度错误，该向量模型支持 %s 维度，请更改后重试", supportedDims),
+			}
+		}
+		return &HealthCheckResult{
+			Healthy: false,
+			Message: "向量维度配置错误，请检查 Embedding 维度配置",
+		}
+	}
+	return resultFromClassifiedError(ce, true)
 }
 
 // testReranker 测试 Reranker 配置
 // 策略：实际调用 reranker API，验证 API Key 有效性
 func (h *ConfigHealthChecker) testReranker(config *entity.UserConfig) *HealthCheckResult {
-	if config.Provider == "" {
+	if config == nil || config.Provider == "" {
 		return &HealthCheckResult{Healthy: false, Message: "服务商为空"}
 	}
 	if config.APIKey == "" {
@@ -569,10 +726,15 @@ func (h *ConfigHealthChecker) testReranker(config *entity.UserConfig) *HealthChe
 	// 通过 Registry 创建 Reranker 服务实例
 	svcInterface, err := h.registry.Create("reranker", config.Provider, sc)
 	if err != nil {
+		logger.Warn("创建 Reranker 服务失败", zap.Error(err))
+		ce := bizerrors.Classify(err)
+		msg := ce.Message
+		if ce.Kind == bizerrors.KindUnknown {
+			msg = "Reranker 配置格式错误，请检查必填参数"
+		}
 		return &HealthCheckResult{
 			Healthy: false,
-			Message: "创建 Reranker 服务失败",
-			Detail:  err.Error(),
+			Message: msg,
 		}
 	}
 
@@ -581,7 +743,7 @@ func (h *ConfigHealthChecker) testReranker(config *entity.UserConfig) *HealthChe
 	if !ok {
 		return &HealthCheckResult{
 			Healthy: false,
-			Message: "Reranker 服务类型断言失败",
+			Message: "Reranker 服务类型不支持",
 		}
 	}
 
@@ -590,31 +752,14 @@ func (h *ConfigHealthChecker) testReranker(config *entity.UserConfig) *HealthChe
 	testDocs := []string{"This is a test document.", "Another test document."}
 	_, err = rerankerSvc.Rerank(testQuery, testDocs, 2)
 	if err != nil {
-		// 解析错误信息
-		errMsg := err.Error()
-		if strings.Contains(errMsg, "401") || strings.Contains(errMsg, "403") {
-			return &HealthCheckResult{
-				Healthy: false,
-				Message: "API Key 无效或无权限",
-				Detail:  errMsg,
-			}
-		}
-		if strings.Contains(errMsg, "429") {
-			return &HealthCheckResult{
-				Healthy: true,
-				Message: "配置正确（当前被限流，但连通性正常）",
-			}
-		}
-		return &HealthCheckResult{
-			Healthy: false,
-			Message: "Reranker API 调用失败",
-			Detail:  errMsg,
-		}
+		logger.Warn("Reranker 测试调用失败", zap.Error(err))
+		ce := bizerrors.Classify(err)
+		return resultFromClassifiedError(ce, true)
 	}
 
 	return &HealthCheckResult{
 		Healthy: true,
-		Message: fmt.Sprintf("Reranker API 连通正常（%s）", config.Provider),
+		Message: fmt.Sprintf("Reranker API 连通正常（%s）", sanitizeTypeLabel(config.Provider)),
 	}
 }
 
@@ -631,6 +776,12 @@ func parseSupportedDimensions(errMsg string) string {
 	dimsStr := errMsg[start+1 : end]
 	if dimsStr == "" {
 		return ""
+	}
+	// 仅允许数字、逗号与空格，避免注入其他错误文本
+	for _, r := range dimsStr {
+		if (r < '0' || r > '9') && r != ',' && r != ' ' {
+			return ""
+		}
 	}
 	// 将逗号替换为顿号，去除空格
 	dims := strings.ReplaceAll(dimsStr, ",", "、")
@@ -652,7 +803,7 @@ func (h *ConfigHealthChecker) createEmbeddingService(config *entity.UserConfig) 
 		return embedding.NewArkEmbeddingService(config.APIKey, config.Model, "multi_modal_api", apiURL, dimensions)
 	}
 
-	// 其他 provider 使用 OpenAI 兼容接口
+	// 其他 provider 使用 [OI] 兼容接口
 	return embedding.NewOpenAIEmbeddingService(config.APIKey, config.Model, apiURL, dimensions)
 }
 
@@ -694,19 +845,19 @@ func checkHTTPReachable(url string, timeout time.Duration) error {
 	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("连接超时")
+			return context.DeadlineExceeded
 		}
 		return checkTCPReachable(url, timeout)
 	}
 	defer func() {
-		if err := resp.Body.Close(); err != nil {
-			logger.Warn("关闭 HTTP 响应体失败", zap.String("url", url), zap.Error(err))
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			logger.Warn("关闭 HTTP 响应体失败", zap.Error(closeErr))
 		}
 	}()
 	return nil
 }
 
-// checkTCPReachable 检查 TCP 地址是否可达
+// checkTCPReachable 检查 TCP 地址是否可达（保留供内部复用）
 func checkTCPReachable(rawURL string, timeout time.Duration) error {
 	host := rawURL
 	host = strings.TrimPrefix(host, "http://")
@@ -726,16 +877,8 @@ func checkTCPReachable(rawURL string, timeout time.Duration) error {
 	if err != nil {
 		return fmt.Errorf("TCP 连接失败: %w", err)
 	}
-	if err := conn.Close(); err != nil {
-		logger.Warn("关闭 TCP 连接失败", zap.String("host", host), zap.Error(err))
+	if closeErr := conn.Close(); closeErr != nil {
+		logger.Warn("关闭 TCP 连接失败", zap.Error(closeErr))
 	}
 	return nil
-}
-
-// truncate 截断字符串
-func truncate(s string, maxLen int) string {
-	if len(s) <= maxLen {
-		return s
-	}
-	return s[:maxLen] + "..."
 }

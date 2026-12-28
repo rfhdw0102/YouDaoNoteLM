@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"YoudaoNoteLm/internal/service/external"
 )
 
 const (
@@ -117,7 +119,7 @@ func (r *JinaReranker) Rerank(query string, documents []string, topN int) ([]Rer
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Jina API 返回错误 [%d]: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("Jina API 请求失败: %w", external.NewUpstreamError("jina-reranker", resp.StatusCode, body))
 	}
 
 	// 解析响应

@@ -8,6 +8,7 @@ import (
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/schema"
 
+	bizerrors "YoudaoNoteLm/pkg/errors"
 	"YoudaoNoteLm/pkg/logger"
 
 	"go.uber.org/zap"
@@ -49,7 +50,12 @@ func (p *StreamProcessor) ProcessEvents(ctx context.Context, eventCh chan<- Stre
 				continue
 			}
 			logger.Error("[StreamProcessor] Agent 错误", zap.Error(event.Err))
-			p.sendError(eventCh, "Agent 执行失败: "+event.Err.Error())
+			classified := bizerrors.Classify(event.Err)
+			code := classified.Code
+			if code == 0 {
+				code = bizerrors.CodeInternalServiceError
+			}
+			p.sendErrorWithCode(eventCh, classified.Message, code)
 			return fullContent
 		}
 
@@ -278,8 +284,20 @@ func (p *StreamProcessor) handleSubAgentEvent(agentName string, output *adk.Mess
 
 // sendError 发送错误事件
 func (p *StreamProcessor) sendError(eventCh chan<- StreamEvent, msg string) {
+	p.sendErrorWithCode(eventCh, msg, bizerrors.CodeInternalServiceError)
+}
+
+func (p *StreamProcessor) sendErrorWithCode(eventCh chan<- StreamEvent, msg string, code int) {
+	content := bizerrors.SanitizeUserMessage(msg)
+	if content == "" {
+		content = "服务暂时不可用，请稍后重试"
+	}
+	if code == 0 {
+		code = bizerrors.CodeInternalServiceError
+	}
 	eventCh <- StreamEvent{
-		Type:    EventError,
-		Content: msg,
+		Type:      EventError,
+		Content:   content,
+		ErrorCode: code,
 	}
 }

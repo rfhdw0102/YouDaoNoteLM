@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"YoudaoNoteLm/internal/service/external"
 	"YoudaoNoteLm/pkg/logger"
 	"go.uber.org/zap"
 )
@@ -61,10 +62,10 @@ func (e *searxngEngine) Search(query string, limit int) ([]SearchResultItem, err
 		body, readErr := io.ReadAll(resp.Body)
 		if readErr != nil {
 			logger.Error("SearXNG 返回错误且读取响应体失败", zap.Int("status", resp.StatusCode), zap.Error(readErr))
-			return nil, fmt.Errorf("SearXNG返回错误 %d, 且读取响应体失败: %w", resp.StatusCode, readErr)
+			return nil, fmt.Errorf("SearXNG 搜索读取响应失败: %w", readErr)
 		}
 		logger.Error("SearXNG 返回错误", zap.Int("status", resp.StatusCode), zap.String("body", string(body)))
-		return nil, fmt.Errorf("SearXNG返回错误 %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("SearXNG 搜索请求失败: %w", external.NewUpstreamError("searxng-search", resp.StatusCode, body))
 	}
 
 	var apiResp searxngResponse

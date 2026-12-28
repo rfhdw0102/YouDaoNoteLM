@@ -3,6 +3,7 @@ package user_config
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"YoudaoNoteLm/internal/middleware"
 	"YoudaoNoteLm/internal/model/dto/request"
@@ -47,7 +48,7 @@ func (ctrl *Controller) TestConfig(c *gin.Context) {
 
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -61,6 +62,11 @@ func (ctrl *Controller) TestConfig(c *gin.Context) {
 	}
 
 	result := ctrl.configService.TestConfig(configType, config)
+	result.Message = bizerrors.SanitizeUserMessage(result.Message)
+	if result.Message == "" {
+		result.Message = "服务暂时不可用，请稍后重试"
+	}
+	result.Detail = sanitizeHealthResultDetail(result.Detail)
 	if result.Healthy {
 		response.SuccessWithMessage(c, result.Message, result)
 	} else {
@@ -68,13 +74,34 @@ func (ctrl *Controller) TestConfig(c *gin.Context) {
 	}
 }
 
+func sanitizeHealthResultDetail(detail string) string {
+	trimmed := strings.TrimSpace(detail)
+	if trimmed == "" {
+		return ""
+	}
+	if strings.HasPrefix(trimmed, "请将向量维度修改为 ") {
+		num := strings.TrimSpace(strings.TrimPrefix(trimmed, "请将向量维度修改为 "))
+		if num != "" {
+			if _, err := strconv.Atoi(num); err == nil {
+				return trimmed
+			}
+		}
+	}
+	return bizerrors.SanitizeUserMessage(trimmed)
+}
+
 // validateBeforeSave 保存前验证配置连通性
 // 如果验证失败，返回 false 并已写入响应；调用方应直接 return
 func (ctrl *Controller) validateBeforeSave(c *gin.Context, configType string, config *entity.UserConfig) bool {
 	result := ctrl.configService.TestConfig(configType, config)
+	result.Message = bizerrors.SanitizeUserMessage(result.Message)
+	if result.Message == "" {
+		result.Message = "服务暂时不可用，请稍后重试"
+	}
+	result.Detail = sanitizeHealthResultDetail(result.Detail)
 	if !result.Healthy {
 		response.ErrorWithData(c, bizerrors.CodeConfigTestFailed,
-			"配置验证失败: "+result.Message, result)
+			"配置验证失败："+result.Message, result)
 		return false
 	}
 	return true
@@ -96,7 +123,7 @@ func (ctrl *Controller) CreateLLMConfig(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -128,7 +155,7 @@ func (ctrl *Controller) UpdateLLMConfig(c *gin.Context) {
 	}
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -187,7 +214,7 @@ func (ctrl *Controller) CreateSearchConfig(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -217,7 +244,7 @@ func (ctrl *Controller) UpdateSearchConfig(c *gin.Context) {
 	}
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -276,7 +303,7 @@ func (ctrl *Controller) CreateASRConfig(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -305,7 +332,7 @@ func (ctrl *Controller) UpdateASRConfig(c *gin.Context) {
 	}
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -421,7 +448,7 @@ func (ctrl *Controller) CreateEmbeddingConfig(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -451,7 +478,7 @@ func (ctrl *Controller) UpdateEmbeddingConfig(c *gin.Context) {
 	}
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -539,7 +566,7 @@ func (ctrl *Controller) CreateRerankerConfig(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -569,7 +596,7 @@ func (ctrl *Controller) UpdateRerankerConfig(c *gin.Context) {
 	}
 	var req request.UserConfigRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 

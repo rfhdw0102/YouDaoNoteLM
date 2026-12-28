@@ -9,7 +9,7 @@ import {
 import { useNotebookStore } from '../../stores/useNotebookStore';
 import { cn } from '../../utils/cn';
 import { formatFileSize } from '../../utils/format';
-import { getErrorMessage } from '../../utils/error';
+import { getErrorMessage, sanitizeUserMessageText } from '../../utils/error';
 import type { Source, SourceType } from '../../types';
 import type { SearchResultItem, SearchStreamEvent } from '../../api/search';
 import Modal from '../ui/Modal';
@@ -998,6 +998,7 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
                 const isLoading = source.status === 'loading';
                 const isError = source.status === 'error';
                 const isConfirmingAudio = source.type === 'audio' && source.previewId && confirmedPreviewIds.has(source.previewId);
+                const safeErrorMessage = source.errorMessage ? sanitizeUserMessageText(source.errorMessage, '导入失败') : '导入失败';
                 return (
                   <motion.div key={source.id} data-evidence-source={source.id} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }}
                     className={cn(
@@ -1042,14 +1043,14 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
                             'w-1.5 h-1.5 rounded-full flex-shrink-0',
                             isLoading || isConfirmingAudio ? 'bg-rd-blue' : isError ? 'bg-rd-danger' : 'bg-rd-success',
                           )}
-                          title={isLoading || isConfirmingAudio ? '解析中' : isError ? '解析失败' : '已解析'}
+                          title={isLoading || isConfirmingAudio ? '解析中' : isError ? (!source.vectorized ? '入库失败' : '解析失败') : '已解析'}
                         />
                       </div>
                       <div className="flex items-center gap-2 mt-0.5 ml-5">
                         {(isLoading || isConfirmingAudio) && <span className="text-[10px] text-rd-blue animate-pulse">导入中...</span>}
                         {isError && (
-                          <span className="text-[10px] text-rd-danger cursor-help" title={source.errorMessage || '导入失败'}>
-                            {source.errorMessage || '导入失败'}
+                          <span className="text-[10px] text-rd-danger cursor-help" title={safeErrorMessage}>
+                            {safeErrorMessage}
                           </span>
                         )}
                         {!isLoading && !isError && !isConfirmingAudio && source.size !== undefined && <span className="text-[10px] text-rd-muted">{formatFileSize(source.size)}</span>}
@@ -1110,6 +1111,7 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
                 const isLoading = source.status === 'loading';
                 const isError = source.status === 'error';
                 const isConfirmingAudio = source.type === 'audio' && source.previewId && confirmedPreviewIds.has(source.previewId);
+                const safeErrorMessage = source.errorMessage ? sanitizeUserMessageText(source.errorMessage, '导入失败') : '导入失败';
                 return (
                   <motion.div key={source.id} data-evidence-source={source.id} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }}
                     className={cn(
@@ -1155,14 +1157,14 @@ export default function SourcesPanel({ citedSourceId }: SourcesPanelProps = {}) 
                             'w-1.5 h-1.5 rounded-full flex-shrink-0',
                             isLoading || isConfirmingAudio ? 'bg-rd-blue' : isError ? 'bg-rd-danger' : 'bg-rd-success',
                           )}
-                          title={isLoading || isConfirmingAudio ? '解析中' : isError ? '解析失败' : '已解析'}
+                          title={isLoading || isConfirmingAudio ? '解析中' : isError ? (!source.vectorized ? '入库失败' : '解析失败') : '已解析'}
                         />
                       </div>
                       <div className="flex items-center gap-2 mt-0.5 ml-5">
                         {(isLoading || isConfirmingAudio) && <span className="text-[10px] text-rd-blue animate-pulse">导入中...</span>}
                         {isError && (
-                          <span className="text-[10px] text-rd-danger cursor-help" title={source.errorMessage || '导入失败'}>
-                            {source.errorMessage || '导入失败'}
+                          <span className="text-[10px] text-rd-danger cursor-help" title={safeErrorMessage}>
+                            {safeErrorMessage}
                           </span>
                         )}
                         {!isLoading && !isError && !isConfirmingAudio && source.size !== undefined && <span className="text-[10px] text-rd-muted">{formatFileSize(source.size)}</span>}

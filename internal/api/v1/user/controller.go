@@ -52,7 +52,7 @@ func (ctrl *Controller) UpdateProfile(c *gin.Context) {
 
 	var req request.UpdateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -74,7 +74,7 @@ func (ctrl *Controller) ChangePassword(c *gin.Context) {
 
 	var req request.ChangePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -99,7 +99,7 @@ func (ctrl *Controller) ChangePassword(c *gin.Context) {
 func (ctrl *Controller) ListUsers(c *gin.Context) {
 	var req request.UserListRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -122,7 +122,7 @@ func (ctrl *Controller) UpdateUsername(c *gin.Context) {
 
 	var req request.UpdateUsernameRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -167,7 +167,7 @@ func (ctrl *Controller) DeleteAccount(c *gin.Context) {
 
 	var req request.DeleteAccountRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 

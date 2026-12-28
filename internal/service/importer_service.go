@@ -229,7 +229,7 @@ func (s *importerService) processFileImport(sourceID uint, fileName, ext, filePa
 			zap.Duration("elapsed", time.Since(stepStart)),
 			zap.Error(err),
 		)
-		s.sourceRepo.UpdateStatus(sourceID, "failed", fmt.Sprintf("保存失败: %v", err))
+		s.sourceRepo.UpdateStatus(sourceID, "failed", userFacingErrorMessage(err, "保存失败：", "保存内容失败，请稍后重试"))
 		return
 	}
 
@@ -370,7 +370,7 @@ func (s *importerService) doAudioTranscribe(previewID string, userID uint, file 
 			zap.Duration("elapsed", time.Since(stepStart)),
 			zap.Error(err),
 		)
-		s.markPreviewFailed(ctx, previewID, fmt.Sprintf("音频转写失败: %v", err))
+		s.markPreviewFailed(ctx, previewID, userFacingErrorMessage(err, "音频转写失败：", "音频转写失败，请稍后重试"))
 		return
 	}
 	logger.Info("ASR 转写完成",
@@ -406,7 +406,10 @@ func (s *importerService) markPreviewFailed(ctx context.Context, previewID, errM
 		return
 	}
 	preview.Status = "failed"
-	preview.ErrorMsg = errMsg
+	preview.ErrorMsg = sanitizeErrorDetailText(errMsg)
+	if preview.ErrorMsg == "" {
+		preview.ErrorMsg = "音频转写失败，请稍后重试"
+	}
 	if saveErr := s.previewCache.Save(ctx, preview); saveErr != nil {
 		logger.Error("保存预览失败状态出错", zap.String("preview_id", previewID), zap.Error(saveErr))
 	}
@@ -425,7 +428,9 @@ func (s *importerService) GetAudioPreviewStatus(userID uint, previewID string) (
 	if preview.UserID != userID {
 		return nil, bizerrors.ErrForbidden
 	}
-	return preview, nil
+	previewCopy := *preview
+	previewCopy.ErrorMsg = bizerrors.SanitizeUserMessage(previewCopy.ErrorMsg)
+	return &previewCopy, nil
 }
 
 // ConfirmAudio 确认音频导入
@@ -447,7 +452,11 @@ func (s *importerService) ConfirmAudio(userID uint, previewID string, editedCont
 		return nil, bizerrors.ErrPreviewExpired
 	}
 	if preview.Status == "failed" {
-		return nil, bizerrors.New(bizerrors.CodeASTranscriptionFailed, preview.ErrorMsg)
+		msg := bizerrors.SanitizeUserMessage(preview.ErrorMsg)
+		if msg == "" {
+			msg = "音频转写失败，请稍后重试"
+		}
+		return nil, bizerrors.New(bizerrors.CodeASTranscriptionFailed, msg)
 	}
 	if preview.Status != "ready" {
 		return nil, bizerrors.New(bizerrors.CodeBadRequest, "音频转写尚未完成，请稍后再试")
@@ -832,8 +841,9 @@ func (s *importerService) processSingleSource(taskCtx context.Context, sourceID 
 				zap.Duration("elapsed", time.Since(stepStart)),
 				zap.Error(err),
 			)
-			userMsg = "无法获取该网页内容"
+			userMsg = userFacingErrorMessage(err, "", "无法获取该网页内容，请稍后重试")
 		}
+		userMsg = bizerrors.SanitizeUserMessage(userMsg)
 
 		if updateErr := s.sourceRepo.UpdateStatus(sourceID, "failed", userMsg); updateErr != nil {
 			logger.Warn("更新Source状态为failed失败", zap.Uint("source_id", sourceID), zap.Error(updateErr))
@@ -900,7 +910,7 @@ func (s *importerService) processSingleSource(taskCtx context.Context, sourceID 
 	source.Status = "ready"
 	if err := s.sourceRepo.Update(source); err != nil {
 		logger.Error("更新Source内容失败", zap.Uint("source_id", sourceID), zap.Duration("elapsed", time.Since(stepStart)), zap.Error(err))
-		if updateErr := s.sourceRepo.UpdateStatus(sourceID, "failed", fmt.Sprintf("保存失败: %v", err)); updateErr != nil {
+		if updateErr := s.sourceRepo.UpdateStatus(sourceID, "failed", userFacingErrorMessage(err, "保存失败：", "保存内容失败，请稍后重试")); updateErr != nil {
 			logger.Warn("更新Source状态为failed失败", zap.Uint("source_id", sourceID), zap.Error(updateErr))
 		}
 		return
@@ -922,7 +932,7 @@ func (s *importerService) processSingleSource(taskCtx context.Context, sourceID 
 				zap.Duration("elapsed", time.Since(stepStart)),
 				zap.Error(err),
 			)
-			if updateErr := s.sourceRepo.UpdateStatus(sourceID, "failed", fmt.Sprintf("RAG 入库失败: %v", err)); updateErr != nil {
+			if updateErr := s.sourceRepo.UpdateStatus(sourceID, "failed", userFacingErrorMessage(err, "RAG 入库失败：", "文档入库失败，请稍后重试")); updateErr != nil {
 				logger.Warn("更新Source状态为failed失败", zap.Uint("source_id", sourceID), zap.Error(updateErr))
 			}
 			return
@@ -954,7 +964,9 @@ func (s *importerService) GetImportTask(taskID string) (interface{}, error) {
 	if task == nil {
 		return nil, bizerrors.ErrNotFound
 	}
-	return task, nil
+	taskCopy := *task
+	taskCopy.ErrorDetail = bizerrors.SanitizeUserMessage(taskCopy.ErrorDetail)
+	return &taskCopy, nil
 }
 
 // DeleteImportTask 删除/取消导入任务

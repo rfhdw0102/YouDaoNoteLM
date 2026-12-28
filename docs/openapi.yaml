@@ -632,6 +632,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/sources/{id}:
     get:
@@ -672,6 +677,11 @@ paths:
           - 401
           - 404
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     put:
       tags:
       - Sources
@@ -715,6 +725,11 @@ paths:
           - 400
           - 401
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     delete:
       tags:
       - Sources
@@ -746,6 +761,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/sources/batch-delete:
     post:
@@ -779,6 +799,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/sources/delete-failed:
     post:
@@ -811,6 +836,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/sources/{id}/content:
     get:
@@ -849,6 +879,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/sources/{id}/original:
     get:
@@ -887,6 +922,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/sources/{id}/download:
     get:
@@ -925,6 +965,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/sources/from-note:
     post:
@@ -963,6 +1008,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/sources/delete-by-note:
     post:
@@ -996,6 +1046,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/sources/reimport-all:
     post:
@@ -1020,6 +1075,11 @@ paths:
           x-envelope-codes:
           - 0
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/sources/reimport:
     post:
@@ -1051,6 +1111,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/search:
     post:
@@ -1100,6 +1165,11 @@ paths:
           - 40021
           - 40022
           - 40023
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/search/stream:
     post:
@@ -1124,7 +1194,7 @@ paths:
               $ref: '#/components/schemas/SearchRequest'
       responses:
         '200':
-          description: SSE data 帧为 SearchAgentEvent JSON；每 15 秒发送 heartbeat 注释帧。
+          description: SSE data 帧为 SearchAgentEvent JSON；type=error 时含安全中文 error 与非零 error_code；每 15 秒发送 heartbeat 注释帧。
           content:
             text/event-stream:
               schema:
@@ -1134,6 +1204,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/search/url:
     post:
@@ -1172,6 +1247,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/search/import:
     post:
@@ -1210,6 +1290,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/generations:
     post:
@@ -1245,6 +1330,11 @@ paths:
           - 40021
           - 40022
           - 40023
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/generations/tasks:
     get:
@@ -1285,6 +1375,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/generations/tasks/{taskId}:
     get:
@@ -1317,6 +1412,11 @@ paths:
           - 401
           - 404
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     delete:
       tags:
       - Generation
@@ -1341,6 +1441,11 @@ paths:
           - 0
           - 401
           - 404
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/generations/export:
     post:
@@ -1379,6 +1484,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/import/file:
     post:
@@ -1426,6 +1536,11 @@ paths:
           - 40001
           - 40002
           - 40003
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/notebooks/{nbId}/import/audio/preview:
     post:
@@ -1471,6 +1586,11 @@ paths:
           - 400
           - 401
           - 40031
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/import/audio/confirm:
     post:
@@ -1504,6 +1624,11 @@ paths:
           - 401
           - 40005
           - 40009
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/import/audio/preview/{previewId}:
     get:
@@ -1536,6 +1661,11 @@ paths:
           - 400
           - 401
           - 40009
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/import/tasks/{taskId}:
     get:
@@ -1568,6 +1698,11 @@ paths:
           - 400
           - 401
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     delete:
       tags:
       - Import
@@ -1592,6 +1727,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/chat/conversations:
     post:
@@ -1623,6 +1763,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/chat/notebooks/{nbId}/conversations:
     get:
@@ -1657,6 +1802,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/chat/conversations/{convId}:
     get:
@@ -1691,6 +1841,11 @@ paths:
           - 401
           - 404
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     put:
       tags:
       - Chat
@@ -1729,6 +1884,11 @@ paths:
           - 401
           - 404
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     delete:
       tags:
       - Chat
@@ -1755,6 +1915,11 @@ paths:
           - 400
           - 401
           - 404
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/chat/conversations/{convId}/messages:
     get:
@@ -1791,6 +1956,11 @@ paths:
           - 401
           - 404
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     post:
       tags:
       - Chat
@@ -1813,7 +1983,7 @@ paths:
               $ref: '#/components/schemas/SendMessageRequest'
       responses:
         '200':
-          description: Gin 命名 SSE 事件；事件 data 为 StreamEvent JSON，data 字段为多态负载。
+          description: Gin 命名 SSE 事件；事件 data 为 StreamEvent JSON，data 字段为多态负载；type=error 时含安全中文 content 与非零 error_code。
           content:
             text/event-stream:
               schema:
@@ -1823,6 +1993,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/chat/conversations/{convId}/stop:
     post:
@@ -1850,6 +2025,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/chat/messages/{messageId}/feedback:
     put:
@@ -1959,6 +2139,11 @@ paths:
           - 0
           - 400
           - 60001
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/active/{type}:
     get:
@@ -1994,6 +2179,11 @@ paths:
           x-envelope-codes:
           - 0
           - 400
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/llm:
     get:
@@ -2021,6 +2211,11 @@ paths:
           - 0
           - 401
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     post:
       tags:
       - UserConfig
@@ -2051,6 +2246,11 @@ paths:
           - 400
           - 401
           - 60001
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/llm/{id}:
     put:
@@ -2091,6 +2291,11 @@ paths:
           - 401
           - 60001
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     delete:
       tags:
       - UserConfig
@@ -2116,6 +2321,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/search:
     get:
@@ -2143,6 +2353,11 @@ paths:
           - 0
           - 401
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     post:
       tags:
       - UserConfig
@@ -2173,6 +2388,11 @@ paths:
           - 400
           - 401
           - 60001
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/search/{id}:
     put:
@@ -2213,6 +2433,11 @@ paths:
           - 401
           - 60001
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     delete:
       tags:
       - UserConfig
@@ -2238,6 +2463,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/asr:
     get:
@@ -2265,6 +2495,11 @@ paths:
           - 0
           - 401
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     post:
       tags:
       - UserConfig
@@ -2295,6 +2530,11 @@ paths:
           - 400
           - 401
           - 60001
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/asr/{id}:
     put:
@@ -2335,6 +2575,11 @@ paths:
           - 401
           - 60001
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     delete:
       tags:
       - UserConfig
@@ -2360,6 +2605,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/embedding:
     get:
@@ -2387,6 +2637,11 @@ paths:
           - 0
           - 401
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     post:
       tags:
       - UserConfig
@@ -2417,6 +2672,11 @@ paths:
           - 400
           - 401
           - 60001
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/embedding/{id}:
     put:
@@ -2457,6 +2717,11 @@ paths:
           - 401
           - 60001
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     delete:
       tags:
       - UserConfig
@@ -2482,6 +2747,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/reranker:
     get:
@@ -2509,6 +2779,11 @@ paths:
           - 0
           - 401
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     post:
       tags:
       - UserConfig
@@ -2539,6 +2814,11 @@ paths:
           - 400
           - 401
           - 60001
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/reranker/{id}:
     put:
@@ -2579,6 +2859,11 @@ paths:
           - 401
           - 60001
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     delete:
       tags:
       - UserConfig
@@ -2604,6 +2889,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/config/embedding/{id}/collection:
     delete:
@@ -2631,6 +2921,11 @@ paths:
           - 0
           - 400
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/user/memories:
     get:
@@ -2748,6 +3043,11 @@ paths:
           - 401
           - 40007
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     delete:
       tags:
       - Youdao
@@ -2766,6 +3066,11 @@ paths:
           - 0
           - 401
           - 500
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
     get:
       tags:
       - Youdao
@@ -2788,6 +3093,11 @@ paths:
           x-envelope-codes:
           - 0
           - 401
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/youdao/notes:
     get:
@@ -2821,6 +3131,11 @@ paths:
           - 0
           - 401
           - 40007
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/youdao/import:
     post:
@@ -2854,6 +3169,11 @@ paths:
           - 401
           - 40007
           - 40008
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/youdao/import/batch:
     post:
@@ -2887,6 +3207,11 @@ paths:
           - 401
           - 40007
           - 40008
+          - 40040
+          - 40041
+          - 40042
+          - 40043
+          - 40044
           - 500
   /api/v1/admin/users:
     get:
@@ -4145,8 +4470,10 @@ components:
           type: integer
         error:
           type: string
+          description: 错误事件的安全中文提示，不含 URL、IP、SQL、原始上游响应 body 或密钥。
         error_code:
           type: integer
+          description: 错误事件的稳定业务码（type=error 时非零）。
       required:
       - type
     GenerationRequest:
@@ -4547,6 +4874,10 @@ components:
           - answer_persisted
         content:
           type: string
+          description: 事件内容；type=error 时为面向用户的安全中文提示。
+        error_code:
+          type: integer
+          description: 可选错误码；type=error 时序列化为非零业务码。
         data:
           description: 多态数据；done 携带引用，answer_persisted 携带 message_id。
       required:

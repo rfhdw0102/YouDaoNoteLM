@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -13,6 +11,9 @@ import (
 	"time"
 
 	bizerrors "YoudaoNoteLm/pkg/errors"
+	"YoudaoNoteLm/pkg/logger"
+
+	"go.uber.org/zap"
 )
 
 const defaultBochaEndpoint = "/v1/web-search"
@@ -139,13 +140,14 @@ func (c *bochaSearchClient) Search(ctx context.Context, cfg SearchProviderConfig
 		return nil, bizerrors.ErrSearchQuotaExhausted
 	}
 	if resp.StatusCode >= http.StatusInternalServerError {
-		return nil, bizerrors.New(bizerrors.CodeSearchProviderUnavailable, "博查搜索服务不可用")
+		return nil, bizerrors.ErrSearchProviderUnavailable
 	}
 	if resp.StatusCode >= http.StatusBadRequest {
+		upErr := NewUpstreamError("bocha-search", resp.StatusCode, respBody)
 		return nil, bizerrors.NewWithErr(
 			bizerrors.CodeSearchProviderUnavailable,
-			fmt.Sprintf("博查搜索请求失败: HTTP %d", resp.StatusCode),
-			errors.New(strings.TrimSpace(string(respBody))),
+			"博查搜索服务暂时不可用，请稍后重试",
+			upErr,
 		)
 	}
 
@@ -154,9 +156,9 @@ func (c *bochaSearchClient) Search(ctx context.Context, cfg SearchProviderConfig
 		return nil, bizerrors.NewWithErr(bizerrors.CodeSearchInvalidResponse, "解析博查响应失败", err)
 	}
 	if apiResp.Data == nil {
-		msg := "博查 API 返回 data 为空"
+		msg := "博查 API 返回数据为空"
 		if apiResp.Msg != nil {
-			msg = fmt.Sprintf("博查 API 错误: %s (code=%d)", *apiResp.Msg, apiResp.Code)
+			logger.Warn("博查 API 返回业务错误", zap.String("msg", *apiResp.Msg), zap.Int("code", apiResp.Code))
 		}
 		return nil, bizerrors.New(bizerrors.CodeSearchInvalidResponse, msg)
 	}

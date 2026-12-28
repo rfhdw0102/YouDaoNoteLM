@@ -5,11 +5,11 @@ import (
 	stderrors "errors"
 	"time"
 
-	"YoudaoNoteLm/internal/rag"
-	"YoudaoNoteLm/internal/service/external/storage"
 	"YoudaoNoteLm/internal/model/dto/response"
 	"YoudaoNoteLm/internal/model/entity"
+	"YoudaoNoteLm/internal/rag"
 	"YoudaoNoteLm/internal/repository"
+	"YoudaoNoteLm/internal/service/external/storage"
 	"YoudaoNoteLm/pkg/cache"
 	bizerrors "YoudaoNoteLm/pkg/errors"
 	"YoudaoNoteLm/pkg/logger"
@@ -60,7 +60,7 @@ func (s *sourceService) GetByID(id uint) (*entity.Source, error) {
 	if source == nil {
 		return nil, bizerrors.ErrNotFound
 	}
-	return source, nil
+	return sanitizeSourceEntityCopy(source), nil
 }
 
 func (s *sourceService) Rename(id uint, name string) error {
@@ -201,6 +201,9 @@ func (s *sourceService) GetDownloadURL(id uint) (string, error) {
 }
 
 func toSourceResponse(src *entity.Source) *response.SourceResponse {
+	if src == nil {
+		return nil
+	}
 	return &response.SourceResponse{
 		ID:           src.ID,
 		NotebookID:   src.NotebookID,
@@ -211,11 +214,29 @@ func toSourceResponse(src *entity.Source) *response.SourceResponse {
 		FileSize:     src.FileSize,
 		MimeType:     src.MimeType,
 		Status:       src.Status,
-		ErrorMessage: src.ErrorMessage,
+		ErrorMessage: resolveSourceErrorMessage(src.Status, src.ErrorMessage),
 		Vectorized:   src.Vectorized,
 		CreatedAt:    src.CreatedAt,
 		UpdatedAt:    src.UpdatedAt,
 	}
+}
+
+// resolveSourceErrorMessage 读取侧清洗错误文案：ready/processing 强制为空，历史脏字符串统一清洗
+func resolveSourceErrorMessage(status, errMsg string) string {
+	if status == "ready" || status == "processing" {
+		return ""
+	}
+	return bizerrors.SanitizeUserMessage(errMsg)
+}
+
+// sanitizeSourceEntityCopy 复制 entity.Source 并清洗 ErrorMessage，避免直接外泄历史脏字符串
+func sanitizeSourceEntityCopy(src *entity.Source) *entity.Source {
+	if src == nil {
+		return nil
+	}
+	cp := *src
+	cp.ErrorMessage = resolveSourceErrorMessage(cp.Status, cp.ErrorMessage)
+	return &cp
 }
 
 // ReimportAll 重新导入用户所有未向量化的资料
@@ -398,7 +419,7 @@ func (s *sourceService) GetByIDForUser(userID, id uint) (*entity.Source, error) 
 	if err != nil {
 		return nil, err
 	}
-	return source, nil
+	return sanitizeSourceEntityCopy(source), nil
 }
 
 func (s *sourceService) RenameForUser(userID, id uint, name string) error {

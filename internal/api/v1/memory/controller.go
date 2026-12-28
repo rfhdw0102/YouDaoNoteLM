@@ -71,7 +71,8 @@ func (ctrl *Controller) writeError(c *gin.Context, err error) {
 		return
 	}
 	if memory.IsValidationError(err) {
-		response.Error(c, bizerrors.CodeInvalidParam, err.Error())
+		validationMsg := bizerrors.SanitizeUserMessage(err.Error())
+		response.Error(c, bizerrors.CodeInvalidParam, validationMsg)
 		return
 	}
 	response.BizError(c, err)

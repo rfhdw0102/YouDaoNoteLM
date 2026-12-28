@@ -54,7 +54,7 @@ func (ctrl *Controller) UpdateUserStatus(c *gin.Context) {
 
 	var req request.UserStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -82,7 +82,7 @@ func (ctrl *Controller) UpdateConfig(c *gin.Context) {
 
 	var req request.ConfigUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 
@@ -105,7 +105,7 @@ func (ctrl *Controller) AddConfig(c *gin.Context) {
 
 	var req request.ConfigAddRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, response.ParseValidationErrors(err))
+		response.BindError(c, err)
 		return
 	}
 

@@ -6,6 +6,7 @@ import (
 	"YoudaoNoteLm/internal/feedback"
 	"YoudaoNoteLm/internal/middleware"
 	"YoudaoNoteLm/internal/model/dto/request"
+	bizerrors "YoudaoNoteLm/pkg/errors"
 	"YoudaoNoteLm/pkg/response"
 
 	"github.com/gin-gonic/gin"
@@ -37,7 +38,7 @@ func (ctrl *Controller) Upsert(c *gin.Context) {
 
 	var req request.UpsertFeedbackRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -47,7 +48,8 @@ func (ctrl *Controller) Upsert(c *gin.Context) {
 	fb, err := ctrl.feedbackSvc.Upsert(c.Request.Context(), userID, uint(messageID), rating, reason)
 	if err != nil {
 		if feedback.IsValidationError(err) {
-			response.BadRequest(c, err.Error())
+			validationMsg := bizerrors.SanitizeUserMessage(err.Error())
+			response.BadRequest(c, validationMsg)
 			return
 		}
 		if err == feedback.ErrAnswerNotFound {
@@ -81,7 +83,8 @@ func (ctrl *Controller) Delete(c *gin.Context) {
 
 	if err := ctrl.feedbackSvc.Delete(c.Request.Context(), userID, uint(messageID)); err != nil {
 		if feedback.IsValidationError(err) {
-			response.BadRequest(c, err.Error())
+			validationMsg := bizerrors.SanitizeUserMessage(err.Error())
+			response.BadRequest(c, validationMsg)
 			return
 		}
 		if err == feedback.ErrAnswerNotFound {

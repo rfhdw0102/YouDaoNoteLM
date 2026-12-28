@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"YoudaoNoteLm/internal/service/external"
 )
 
 const tavilyAPIURL = "https://api.tavily.com/search"
@@ -81,7 +83,7 @@ func (e *TavilyEngine) Search(query string, limit int) ([]SearchResultItem, erro
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Tavily API 返回错误 %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("Tavily 搜索服务请求失败: %w", external.NewUpstreamError("tavily-search", resp.StatusCode, body))
 	}
 
 	var result tavilyResponse

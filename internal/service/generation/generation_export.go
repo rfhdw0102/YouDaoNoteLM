@@ -25,13 +25,13 @@ var invalidFilenameHyphenSpacing = regexp.MustCompile(`\s*-\s*`)
 func (s *generationService) Export(ctx context.Context, req *GenerationExportRequest) (*GenerationExportResult, error) {
 	_ = ctx
 	if req == nil {
-		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "export request cannot be empty")
+		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "导出请求不能为空")
 	}
 
 	content := req.Content
 	trimmed := strings.TrimSpace(content)
 	if trimmed == "" {
-		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "export content cannot be empty")
+		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "导出内容不能为空")
 	}
 
 	switch req.Type {
@@ -42,11 +42,11 @@ func (s *generationService) Export(ctx context.Context, req *GenerationExportReq
 	case GenerationTypeQuiz:
 		var payload any
 		if err := json.Unmarshal([]byte(trimmed), &payload); err != nil {
-			return nil, bizerrors.NewWithErr(bizerrors.CodeInvalidParam, "quiz export content must be valid JSON", err)
+			return nil, bizerrors.NewWithErr(bizerrors.CodeInvalidParam, "测验导出内容格式不正确", err)
 		}
 		data, err := json.MarshalIndent(payload, "", "  ")
 		if err != nil {
-			return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "marshal quiz export content failed", err)
+			return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "导出内容序列化失败", err)
 		}
 		return &GenerationExportResult{
 			Filename:    resolveExportFilename(req.Title, trimmed, "quiz-export", ".json"),
@@ -64,7 +64,7 @@ func (s *generationService) Export(ctx context.Context, req *GenerationExportReq
 			Data:        result.Data,
 		}, nil
 	default:
-		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "unsupported export type")
+		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "不支持的导出类型")
 	}
 }
 

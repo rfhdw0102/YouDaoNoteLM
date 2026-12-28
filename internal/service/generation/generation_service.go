@@ -191,16 +191,16 @@ func loadLongTermMemoryContext(ctx context.Context, reader memory.Reader, userID
 // validateGenerationRequest 校验生成请求的合法性。
 func validateGenerationRequest(req *GenerationRequest) error {
 	if req == nil {
-		return bizerrors.New(bizerrors.CodeInvalidParam, "generation request cannot be empty")
+		return bizerrors.New(bizerrors.CodeInvalidParam, "生成请求不能为空")
 	}
 	if strings.TrimSpace(req.Markdown) == "" {
-		return bizerrors.New(bizerrors.CodeInvalidParam, "markdown cannot be empty")
+		return bizerrors.New(bizerrors.CodeInvalidParam, "正文内容不能为空")
 	}
 	switch req.Type {
 	case GenerationTypeMindmap, GenerationTypePPT, GenerationTypeQuiz, GenerationTypeNote:
 		return nil
 	default:
-		return bizerrors.New(bizerrors.CodeInvalidParam, "unsupported generation type")
+		return bizerrors.New(bizerrors.CodeInvalidParam, "不支持的生成类型")
 	}
 }
 
@@ -209,7 +209,7 @@ func (s *generationService) retrieve(ctx context.Context, req *GenerationRequest
 	inlineLimit := optionInt(req.Options, "inline_top_k", 6)
 	inlineRefs, err := buildInlineMarkdownReferences(ctx, req.Markdown, plan, inlineLimit)
 	if err != nil {
-		return generationReferenceSelection{}, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "preprocess input markdown failed", err)
+		return generationReferenceSelection{}, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "处理输入正文失败，请稍后重试", err)
 	}
 	selectionLimit := inlineLimit + optionInt(req.Options, "top_k", 5)
 	if s.retriever == nil {
@@ -281,7 +281,7 @@ func (s *generationService) searchWeb(ctx context.Context, req *GenerationReques
 			return &SearchResponse{
 				Query:   plan.WebQuery,
 				Results: []SearchResult{},
-				Meta:    map[string]any{"degraded": true, "reason": err.Error()},
+				Meta:    map[string]any{"degraded": true, "reason": "部分检索服务暂时不可用，已返回可用结果"},
 			}, nil
 		}
 		return nil, err

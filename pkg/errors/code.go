@@ -72,6 +72,13 @@ const (
 	CodeEmbeddingNotConfigured = 40030
 	CodeASRNotConfigured       = 40031
 
+	// 上游错误分类错误码 4004x
+	CodeUpstreamAuthFailed      = 40040
+	CodeUpstreamQuotaExhausted  = 40041
+	CodeUpstreamRateLimited     = 40042
+	CodeContextLengthExceeded   = 40043
+	CodeVectorDimensionMismatch = 40044
+
 	// 服务器错误 5xxxx
 	CodeInternalServiceError = 50001
 
@@ -131,6 +138,11 @@ var codeMessages = map[int]string{
 	CodeSearchAgentTimeout:          "搜索 Agent 执行超时",
 	CodeEmbeddingNotConfigured:      "请先在设置中配置 Embedding 服务",
 	CodeASRNotConfigured:            "请先在设置中配置 ASR 语音识别服务",
+	CodeUpstreamAuthFailed:          "模型或外部服务认证失败，请前往「设置」检查 API Key 与权限",
+	CodeUpstreamQuotaExhausted:      "模型服务账号欠费或额度不足，请充值或更换 API Key 后重试",
+	CodeUpstreamRateLimited:         "服务请求过于频繁，请稍后重试",
+	CodeContextLengthExceeded:       "内容过长，超出模型上下文限制，请缩短内容后重试",
+	CodeVectorDimensionMismatch:     "向量维度与索引不匹配，请检查 Embedding 维度配置",
 	CodeInternalServiceError:        "内部服务错误",
 	CodeConfigTestFailed:            "配置连通性测试失败",
 	CodeConfigTestTimeout:           "配置连通性测试超时",
