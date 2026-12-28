@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"YoudaoNoteLm/internal/repository"
+	bizerrors "YoudaoNoteLm/pkg/errors"
 	"YoudaoNoteLm/pkg/logger"
 
 	"github.com/cloudwego/eino/schema"
@@ -84,7 +85,8 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	p := NewMarkdownParser()
 	docs, err := p.Parse(ctx, strings.NewReader(source.MarkdownContent))
 	if err != nil {
-		s.updateFailedStatus(sourceID, err.Error())
+		logger.Error("文档解析阶段失败", zap.Uint("source_id", sourceID), zap.Error(err))
+		s.updateFailedStatus(sourceID, ragIngestUserMessage(err))
 		return err
 	}
 
@@ -92,7 +94,8 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	parentTransformer := NewParentTransformer(1000)
 	parentDocs, err := parentTransformer.Transform(ctx, docs)
 	if err != nil {
-		s.updateFailedStatus(sourceID, err.Error())
+		logger.Error("文档解析阶段失败", zap.Uint("source_id", sourceID), zap.Error(err))
+		s.updateFailedStatus(sourceID, ragIngestUserMessage(err))
 		return err
 	}
 
@@ -100,7 +103,8 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	childTransformer := newChildTransformer(400)
 	childDocs, err := childTransformer.Transform(ctx, parentDocs)
 	if err != nil {
-		s.updateFailedStatus(sourceID, err.Error())
+		logger.Error("文档解析阶段失败", zap.Uint("source_id", sourceID), zap.Error(err))
+		s.updateFailedStatus(sourceID, ragIngestUserMessage(err))
 		return err
 	}
 
@@ -108,7 +112,8 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	enhancer := newSemanticTransformer()
 	enhancedDocs, err := enhancer.Transform(ctx, childDocs)
 	if err != nil {
-		s.updateFailedStatus(sourceID, err.Error())
+		logger.Error("文档解析阶段失败", zap.Uint("source_id", sourceID), zap.Error(err))
+		s.updateFailedStatus(sourceID, ragIngestUserMessage(err))
 		return err
 	}
 
@@ -125,7 +130,8 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	if err := s.retry(func() error {
 		return s.parentRepo.BatchCreate(blocks)
 	}); err != nil {
-		s.updateFailedStatus(sourceID, "写入 MySQL 失败: "+err.Error())
+		logger.Error("写入 MySQL ParentBlock 失败", zap.Uint("source_id", sourceID), zap.Error(err))
+		s.updateFailedStatus(sourceID, ragIngestUserMessage(err))
 		return err
 	}
 	logger.Info("MySQL ParentBlock 写入成功",
@@ -153,10 +159,10 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	)
 	embeddingSpec, err := s.embedderProvider(ctx, source.UserID)
 	if err != nil {
-		errMsg := "获取 Embedder 失败: " + err.Error()
-		logger.Error(errMsg, zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID))
+		errMsg := ragIngestUserMessage(err)
+		logger.Error("获取 Embedder 失败", zap.Uint("source_id", sourceID), zap.Uint("user_id", source.UserID), zap.Error(err))
 		s.updateFailedStatus(sourceID, errMsg)
-		return fmt.Errorf("%s", errMsg)
+		return fmt.Errorf("获取 Embedder 失败: %w", err)
 	}
 
 	// 10. 在单用户临界区内完成集合确保、写入与可见性确认
@@ -164,10 +170,10 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	if err := s.retry(func() error {
 		return s.einoIndexer.Ingest(ctx, source.UserID, enhancedDocs, embeddingSpec.Embedder, embeddingSpec)
 	}); err != nil {
-		errMsg := "写入 向量库失败: " + err.Error()
-		logger.Error(errMsg, zap.Uint("source_id", sourceID))
+		errMsg := ragIngestUserMessage(err)
+		logger.Error("写入向量库失败", zap.Uint("source_id", sourceID), zap.Error(err))
 		s.updateFailedStatus(sourceID, errMsg)
-		return fmt.Errorf("%s", errMsg)
+		return fmt.Errorf("写入向量库失败: %w", err)
 	}
 	logger.Info("向量库写入成功", zap.Uint("source_id", sourceID))
 
@@ -181,8 +187,21 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 	return nil
 }
 
+// ragIngestUserMessage 生成入库失败的纯中文可读文案（不拼接原始 err.Error()）
+func ragIngestUserMessage(err error) string {
+	ce := bizerrors.Classify(err)
+	if ce.Kind == bizerrors.KindUnknown {
+		return "文档入库失败，请稍后重试"
+	}
+	return "入库失败：" + ce.Message
+}
+
 // updateFailedStatus 更新源状态为失败
 func (s *ingestionService) updateFailedStatus(sourceID uint, errMsg string) {
+	errMsg = bizerrors.SanitizeUserMessage(errMsg)
+	if errMsg == "" {
+		errMsg = "文档入库失败，请稍后重试"
+	}
 	if err := s.sourceRepo.UpdateStatus(sourceID, "failed", errMsg); err != nil {
 		logger.Warn("更新源状态为失败失败", zap.Uint("source_id", sourceID), zap.Error(err))
 	}

@@ -32,7 +32,7 @@ func (ctrl *Controller) Create(c *gin.Context) {
 
 	var req request.CreateNotebookRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -79,7 +79,7 @@ func (ctrl *Controller) Rename(c *gin.Context) {
 
 	var req request.RenameNotebookRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 

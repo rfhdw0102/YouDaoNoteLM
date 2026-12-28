@@ -8,7 +8,7 @@ import * as searchApi from '../api/search';
 import type { SearchResultItem } from '../api/search';
 import * as chatApi from '../api/chat';
 import * as generationApi from '../api/generation';
-import { getErrorMessage, getChatErrorMessage } from '../utils/error';
+import { getErrorMessage, getChatErrorMessage, sanitizeUserMessageText } from '../utils/error';
 import { materializeCompletedGenerationTask, taskIdFromGeneratedNoteId } from './generationTaskHelpers';
 import {
   normalizeConversationTitle,
@@ -749,7 +749,7 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
       // API returned error code
       get().updateSource(notebookId, tempId, {
         status: 'error',
-        errorMessage: res.message || '导入失败',
+        errorMessage: sanitizeUserMessageText(res.message || '', '导入失败'),
       });
       throw new Error(res.message);
     } catch (err: unknown) {
@@ -806,7 +806,7 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
       // API returned error code
       get().updateSource(notebookId, tempId, {
         status: 'error',
-        errorMessage: res.message || '音频转写失败',
+        errorMessage: sanitizeUserMessageText(res.message || '', '音频转写失败'),
       });
       throw new Error(res.message);
     } catch (err: unknown) {
@@ -837,7 +837,7 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
         return data;
       }
       if (data.status === 'failed') {
-        throw new Error(data.error_msg || '音频转写失败');
+        throw new Error(sanitizeUserMessageText(data.error_msg || '', '音频转写失败'));
       }
       if (data.status === 'confirmed') {
         throw new Error('该音频已被确认过');
@@ -879,7 +879,7 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
       if (placeholder && placeholder.status !== 'error') {
         get().updateSource(notebookId, placeholder.id, {
           status: 'error',
-          errorMessage: res.message || '导入失败',
+          errorMessage: sanitizeUserMessageText(res.message || '', '导入失败'),
         });
       }
       throw new Error(res.message);
@@ -1912,7 +1912,7 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
     try {
       await generationApi.deleteGenerationTask(taskId);
     } catch (err) {
-      const msg = (err instanceof Error && err.message) ? err.message : '删除生成任务失败';
+      const msg = getErrorMessage(err, '操作失败');
       set({ generationError: msg });
       // 删除失败时回滚：把任务放回列表。
       if (task) {
@@ -2005,7 +2005,7 @@ export const useNotebookStore = create<NotebookState>((set, get) => ({
       get().connectGenerationTasks(notebookId);
       return;
     } catch (err) {
-      const msg = (err instanceof Error && err.message) ? err.message : '生成失败，请重试';
+      const msg = getErrorMessage(err, '操作失败');
       set({ generationError: msg });
     }
   },

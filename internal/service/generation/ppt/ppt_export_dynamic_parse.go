@@ -17,7 +17,7 @@ func buildDynamicHTMLPPTX(content, deckTitle string) ([]byte, error) {
 		return nil, err
 	}
 	if len(doc.Slides) == 0 {
-		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "ppt export content does not contain any valid slides")
+		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "导出内容未包含有效幻灯片")
 	}
 
 	builder := pptx.NewPresentationBuilder(
@@ -57,7 +57,7 @@ func buildDynamicHTMLPPTX(content, deckTitle string) ([]byte, error) {
 func parseDynamicHTMLDocument(content string) (*pptHTMLDocument, error) {
 	root, err := html.Parse(strings.NewReader(content))
 	if err != nil {
-		return nil, bizerrors.NewWithErr(bizerrors.CodeInvalidParam, "invalid ppt export html", err)
+		return nil, bizerrors.NewWithErr(bizerrors.CodeInvalidParam, "幻灯片内容格式不正确", err)
 	}
 
 	doc := &pptHTMLDocument{
@@ -78,7 +78,7 @@ func parseDynamicHTMLDocument(content string) (*pptHTMLDocument, error) {
 
 	sections := findHTMLSections(root)
 	if len(sections) == 0 {
-		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "ppt export content must contain at least one <section> slide")
+		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "导出内容至少需要包含一页幻灯片")
 	}
 
 	doc.Slides = make([]pptHTMLSlide, 0, len(sections))

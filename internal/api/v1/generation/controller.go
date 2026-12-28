@@ -28,13 +28,13 @@ func NewController(generationService service.GenerationService, generationTaskSe
 func (ctrl *Controller) Generate(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == 0 {
-		response.Unauthorized(c, "user is not authenticated")
+		response.Unauthorized(c, "请先登录后再操作")
 		return
 	}
 
 	var req request.GenerationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -61,7 +61,7 @@ func (ctrl *Controller) Generate(c *gin.Context) {
 func (ctrl *Controller) GetTask(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == 0 {
-		response.Unauthorized(c, "user is not authenticated")
+		response.Unauthorized(c, "请先登录后再操作")
 		return
 	}
 
@@ -79,7 +79,7 @@ func (ctrl *Controller) GetTask(c *gin.Context) {
 func (ctrl *Controller) ListTasks(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == 0 {
-		response.Unauthorized(c, "user is not authenticated")
+		response.Unauthorized(c, "请先登录后再操作")
 		return
 	}
 
@@ -87,7 +87,7 @@ func (ctrl *Controller) ListTasks(c *gin.Context) {
 	if raw := strings.TrimSpace(c.Query("notebook_id")); raw != "" {
 		value, err := strconv.ParseUint(raw, 10, 32)
 		if err != nil {
-			response.BadRequest(c, "invalid notebook_id")
+			response.BadRequest(c, "无效的笔记本 ID")
 			return
 		}
 		notebookID = uint(value)
@@ -97,7 +97,7 @@ func (ctrl *Controller) ListTasks(c *gin.Context) {
 	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil {
-			response.BadRequest(c, "invalid limit")
+			response.BadRequest(c, "无效的数量限制")
 			return
 		}
 		limit = value
@@ -116,7 +116,7 @@ func (ctrl *Controller) ListTasks(c *gin.Context) {
 func (ctrl *Controller) DeleteTask(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == 0 {
-		response.Unauthorized(c, "user is not authenticated")
+		response.Unauthorized(c, "请先登录后再操作")
 		return
 	}
 
@@ -133,13 +133,13 @@ func (ctrl *Controller) DeleteTask(c *gin.Context) {
 func (ctrl *Controller) Export(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	if userID == 0 {
-		response.Unauthorized(c, "user is not authenticated")
+		response.Unauthorized(c, "请先登录后再操作")
 		return
 	}
 
 	var req request.GenerationExportRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 

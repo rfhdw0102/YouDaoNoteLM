@@ -8,6 +8,7 @@ import (
 
 	chatTools "YoudaoNoteLm/internal/agent/chat/tools"
 	"YoudaoNoteLm/internal/model/dto/response"
+	bizerrors "YoudaoNoteLm/pkg/errors"
 	"YoudaoNoteLm/pkg/logger"
 
 	"go.uber.org/zap"
@@ -15,9 +16,10 @@ import (
 
 // StreamEvent Agent 流式事件
 type StreamEvent struct {
-	Type    string      `json:"type"`           // 事件类型
-	Content string      `json:"content"`        // 事件内容
-	Data    interface{} `json:"data,omitempty"` // 附加数据
+	Type      string      `json:"type"`                 // 事件类型
+	Content   string      `json:"content"`              // 事件内容
+	Data      interface{} `json:"data,omitempty"`       // 附加数据
+	ErrorCode int         `json:"error_code,omitempty"` // 错误事件对应的稳定业务码（非零）
 }
 
 // 事件类型常量
@@ -125,7 +127,7 @@ func (a *ChatAgent) Process(ctx context.Context, conversationID uint, content st
 		messages, err := a.contextBuilder.BuildMessages(ctx, conversationID, content)
 		if err != nil {
 			logger.Error("[ChatAgent] 构建消息失败", zap.Error(err))
-			eventCh <- StreamEvent{Type: EventError, Content: "加载对话历史失败"}
+			eventCh <- StreamEvent{Type: EventError, Content: "加载对话历史失败", ErrorCode: bizerrors.CodeInternalServiceError}
 			return
 		}
 

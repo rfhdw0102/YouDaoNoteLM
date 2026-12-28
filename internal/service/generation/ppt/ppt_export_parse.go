@@ -21,7 +21,7 @@ func Export(ctx context.Context, content, title, templateID string) (*ExportResu
 	if trimmedTemplateID == "" {
 		data, err = exportPPTWithDefaultEngine(ctx, content, strings.TrimSuffix(filename, ".pptx"))
 		if err != nil {
-			return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "build ppt export failed", err)
+			return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "生成 PPT 文件失败，请稍后重试", err)
 		}
 	} else {
 		slides, parseErr := parsePPTExportSlides(content)
@@ -34,7 +34,7 @@ func Export(ctx context.Context, content, title, templateID string) (*ExportResu
 		}
 		data, err = buildPPTXBytes(slides, strings.TrimSuffix(filename, ".pptx"), template)
 		if err != nil {
-			return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "build ppt export failed", err)
+			return nil, bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "生成 PPT 文件失败，请稍后重试", err)
 		}
 	}
 
@@ -50,7 +50,7 @@ func resolvePPTExportTemplate(templateID string) (pptExportTemplate, error) {
 	id := strings.ToLower(strings.TrimSpace(templateID))
 	template, ok := pptExportTemplates[id]
 	if !ok {
-		return pptExportTemplate{}, bizerrors.New(bizerrors.CodeInvalidParam, "unsupported ppt template")
+		return pptExportTemplate{}, bizerrors.New(bizerrors.CodeInvalidParam, "不支持的 PPT 模板")
 	}
 	return template, nil
 }
@@ -59,7 +59,7 @@ func resolvePPTExportTemplate(templateID string) (pptExportTemplate, error) {
 func parsePPTExportSlides(content string) ([]pptExportSlide, error) {
 	matches := pptSectionPattern.FindAllStringSubmatch(content, -1)
 	if len(matches) == 0 {
-		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "ppt export content must contain at least one <section> slide")
+		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "导出内容至少需要包含一页幻灯片")
 	}
 
 	slides := make([]pptExportSlide, 0, len(matches))
@@ -77,7 +77,7 @@ func parsePPTExportSlides(content string) ([]pptExportSlide, error) {
 	}
 
 	if len(slides) == 0 {
-		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "ppt export content does not contain any valid slides")
+		return nil, bizerrors.New(bizerrors.CodeInvalidParam, "导出内容未包含有效幻灯片")
 	}
 	return slides, nil
 }

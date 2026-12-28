@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"YoudaoNoteLm/internal/service/external"
 )
 
 const serperAPIURL = "https://google.serper.dev/search"
@@ -78,7 +80,7 @@ func (e *SerperEngine) Search(query string, limit int) ([]SearchResultItem, erro
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Serper API 返回错误 %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("Serper 搜索服务请求失败: %w", external.NewUpstreamError("serper-search", resp.StatusCode, body))
 	}
 
 	var result serperResponse

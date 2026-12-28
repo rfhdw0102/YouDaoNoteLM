@@ -3,6 +3,7 @@ package repository
 import (
 	"YoudaoNoteLm/internal/model/entity"
 	"errors"
+	"unicode/utf8"
 
 	"gorm.io/gorm"
 )
@@ -79,16 +80,18 @@ func (r *sourceRepository) ListByNotebook(userID, notebookID uint, keyword strin
 }
 
 func (r *sourceRepository) UpdateStatus(id uint, status string, errMsg string) error {
-	updates := map[string]interface{}{
-		"status": status,
-	}
-	if errMsg != "" {
-		// 截断过长的错误信息，防止超出数据库列宽（varchar(1024)）
-		const maxErrMsgLen = 1000
-		if len(errMsg) > maxErrMsgLen {
-			errMsg = errMsg[:maxErrMsgLen] + "...(truncated)"
+	// 始终包含 error_message 键：errMsg 为空时显式写入 "" 清空旧错误，实现状态恢复
+	const maxErrMsgLen = 1000
+	if len(errMsg) > maxErrMsgLen {
+		errMsg = errMsg[:maxErrMsgLen]
+		// 回退到最后一个完整 UTF-8 字符边界
+		for len(errMsg) > 0 && !utf8.ValidString(errMsg) {
+			errMsg = errMsg[:len(errMsg)-1]
 		}
-		updates["error_message"] = errMsg
+	}
+	updates := map[string]interface{}{
+		"status":        status,
+		"error_message": errMsg,
 	}
 	return r.db.Model(&entity.Source{}).Where("id = ?", id).Updates(updates).Error
 }

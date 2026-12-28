@@ -73,7 +73,7 @@ func exportPPTWithDOMToPPTX(ctx context.Context, content, deckTitle string) ([]b
 		return nil, err
 	}
 	if len(data) < 2 || string(data[:2]) != "PK" {
-		return nil, bizerrors.New(bizerrors.CodeInternalServiceError, "dom-to-pptx exporter did not produce a pptx file")
+		return nil, bizerrors.New(bizerrors.CodeInternalServiceError, "导出服务未生成有效文件，请稍后重试")
 	}
 	return data, nil
 }
@@ -86,7 +86,7 @@ func resolvePPTDOMExporterScriptPath() (string, error) {
 
 	_, currentFile, _, ok := runtime.Caller(0)
 	if !ok {
-		return "", bizerrors.New(bizerrors.CodeInternalServiceError, "cannot resolve dom-to-pptx exporter path")
+		return "", bizerrors.New(bizerrors.CodeInternalServiceError, "导出服务暂不可用，请稍后重试")
 	}
 	root := filepath.Clean(filepath.Join(filepath.Dir(currentFile), "..", "..", "..", ".."))
 	return filepath.Join(root, "ppt_exporter", "export_dom_to_pptx.mjs"), nil

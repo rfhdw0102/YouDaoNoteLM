@@ -48,9 +48,9 @@ func Auth(blacklist service.TokenBlacklistService) gin.HandlerFunc {
 		if err != nil {
 			// 根据错误类型返回对应业务错误码
 			if err == jwt.ErrTokenExpired {
-				response.Error(c, bizerrors.CodeTokenExpired, err.Error())
+				response.Error(c, bizerrors.CodeTokenExpired, "登录已过期，请重新登录")
 			} else {
-				response.Error(c, bizerrors.CodeInvalidToken, err.Error())
+				response.Error(c, bizerrors.CodeInvalidToken, "登录凭证无效，请重新登录")
 			}
 			c.Abort()
 			return

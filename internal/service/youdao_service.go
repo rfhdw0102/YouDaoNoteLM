@@ -451,12 +451,12 @@ func (s *youdaoService) processSingleNote(taskCtx context.Context, apiKey string
 			zap.Duration("elapsed", time.Since(stepStart)),
 			zap.Error(err),
 		)
-		failMsg := fmt.Sprintf("读取失败: %v", err)
+		failMsg := userFacingErrorMessage(err, "读取失败：", "读取有道笔记失败，请稍后重试")
 		if friendly := mapYoudaoAuthError(err); friendly != nil {
 			if bizErr, ok := friendly.(*bizerrors.BizError); ok {
-				failMsg = bizErr.Message
+				failMsg = bizerrors.SanitizeUserMessage(bizErr.Message)
 			} else {
-				failMsg = friendly.Error()
+				failMsg = bizerrors.SanitizeUserMessage(friendly.Error())
 			}
 		}
 		if updateErr := s.sourceRepo.UpdateStatus(sourceID, "failed", failMsg); updateErr != nil {
@@ -556,7 +556,7 @@ func (s *youdaoService) processSingleNote(taskCtx context.Context, apiKey string
 			zap.Duration("elapsed", time.Since(stepStart)),
 			zap.Error(err),
 		)
-		if updateErr := s.sourceRepo.UpdateStatus(sourceID, "failed", fmt.Sprintf("保存失败: %v", err)); updateErr != nil {
+		if updateErr := s.sourceRepo.UpdateStatus(sourceID, "failed", userFacingErrorMessage(err, "保存失败：", "保存笔记内容失败，请稍后重试")); updateErr != nil {
 			logger.Warn("更新Source状态为failed失败", zap.Uint("source_id", sourceID), zap.Error(updateErr))
 		}
 		return
@@ -578,7 +578,7 @@ func (s *youdaoService) processSingleNote(taskCtx context.Context, apiKey string
 				zap.Duration("elapsed", time.Since(stepStart)),
 				zap.Error(err),
 			)
-			if updateErr := s.sourceRepo.UpdateStatus(sourceID, "failed", fmt.Sprintf("RAG 入库失败: %v", err)); updateErr != nil {
+			if updateErr := s.sourceRepo.UpdateStatus(sourceID, "failed", userFacingErrorMessage(err, "RAG 入库失败：", "文档入库失败，请稍后重试")); updateErr != nil {
 				logger.Warn("更新Source状态为failed失败", zap.Uint("source_id", sourceID), zap.Error(updateErr))
 			}
 			return

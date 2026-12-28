@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"YoudaoNoteLm/internal/feedback"
+	bizerrors "YoudaoNoteLm/pkg/errors"
 	"YoudaoNoteLm/pkg/response"
 
 	"github.com/gin-gonic/gin"
@@ -32,11 +33,11 @@ func parseAdminFilter(c *gin.Context) (feedback.AdminFilter, error) {
 
 	from, err := time.Parse(time.RFC3339, fromStr)
 	if err != nil {
-		return feedback.AdminFilter{}, fmt.Errorf("from 格式错误，需 RFC3339 UTC: %w", err)
+		return feedback.AdminFilter{}, fmt.Errorf("from 格式错误，需 RFC3339 UTC 时间格式")
 	}
 	to, err := time.Parse(time.RFC3339, toStr)
 	if err != nil {
-		return feedback.AdminFilter{}, fmt.Errorf("to 格式错误，需 RFC3339 UTC: %w", err)
+		return feedback.AdminFilter{}, fmt.Errorf("to 格式错误，需 RFC3339 UTC 时间格式")
 	}
 
 	// Max 31 days
@@ -72,7 +73,8 @@ func parseAdminFilter(c *gin.Context) (feedback.AdminFilter, error) {
 func (ctrl *FeedbackController) Overview(c *gin.Context) {
 	filter, err := parseAdminFilter(c)
 	if err != nil {
-		response.BadRequest(c, err.Error())
+		validationMsg := bizerrors.SanitizeUserMessage(err.Error())
+		response.BadRequest(c, validationMsg)
 		return
 	}
 
@@ -89,7 +91,8 @@ func (ctrl *FeedbackController) Overview(c *gin.Context) {
 func (ctrl *FeedbackController) List(c *gin.Context) {
 	filter, err := parseAdminFilter(c)
 	if err != nil {
-		response.BadRequest(c, err.Error())
+		validationMsg := bizerrors.SanitizeUserMessage(err.Error())
+		response.BadRequest(c, validationMsg)
 		return
 	}
 
@@ -118,14 +121,16 @@ func (ctrl *FeedbackController) List(c *gin.Context) {
 func (ctrl *FeedbackController) ExportCSV(c *gin.Context) {
 	filter, err := parseAdminFilter(c)
 	if err != nil {
-		response.BadRequest(c, err.Error())
+		validationMsg := bizerrors.SanitizeUserMessage(err.Error())
+		response.BadRequest(c, validationMsg)
 		return
 	}
 
 	rows, err := ctrl.adminReader.WriteCSV(c.Request.Context(), filter, c.Writer)
 	if err != nil {
 		// Check if it's the row limit error
-		response.BadRequest(c, err.Error())
+		validationMsg := bizerrors.SanitizeUserMessage(err.Error())
+		response.BadRequest(c, validationMsg)
 		return
 	}
 

@@ -117,7 +117,7 @@ func (s *chatAgentService) ProcessMessageWithAgent(ctx context.Context, req *req
 				logger.Error("[Agent] goroutine panic recovered", zap.Uint("conversationID", conversationID), zap.Any("panic", r))
 				// 发送错误事件给前端
 				select {
-				case eventCh <- chat.StreamEvent{Type: chat.EventError, Content: "服务内部错误"}:
+				case eventCh <- chat.StreamEvent{Type: chat.EventError, Content: "服务暂时不可用，请稍后重试", ErrorCode: bizerrors.CodeInternalServiceError}:
 				default:
 				}
 			}
@@ -206,7 +206,7 @@ func (s *chatAgentService) processWithAgentAsync(ctx context.Context, conversati
 	chatAgent, err := s.createChatAgent(ctx, llmConfig, req.UserID, req.SourceIDs)
 	if err != nil {
 		logger.Error("[Agent] 创建 ChatAgent 失败", zap.Error(err))
-		s.sendAgentError(eventCh, err.Error())
+		s.sendAgentClassifiedError(eventCh, err)
 		return
 	}
 
@@ -364,6 +364,16 @@ func (s *chatAgentService) processAndForward(ctx context.Context, chatAgent *cha
 			if !ok {
 				// Agent 事件通道已关闭，正常结束
 				return fullContent
+			}
+			// 防御性保证所有 SSE 错误事件含非零 error_code 与安全中文提示
+			if event.Type == chat.EventError {
+				if event.ErrorCode == 0 {
+					event.ErrorCode = bizerrors.CodeInternalServiceError
+				}
+				event.Content = bizerrors.SanitizeUserMessage(event.Content)
+				if event.Content == "" {
+					event.Content = "服务暂时不可用，请稍后重试"
+				}
 			}
 			// 写入时检查 context，感知 SSE 断连
 			select {
@@ -648,8 +658,31 @@ func (s *chatAgentService) StopGeneration(ctx context.Context, userID, conversat
 
 // sendAgentError 发送错误事件
 func (s *chatAgentService) sendAgentError(eventCh chan<- chat.StreamEvent, msg string) {
+	content := bizerrors.SanitizeUserMessage(msg)
+	if content == "" {
+		content = "服务暂时不可用，请稍后重试"
+	}
 	eventCh <- chat.StreamEvent{
-		Type:    chat.EventError,
-		Content: msg,
+		Type:      chat.EventError,
+		Content:   content,
+		ErrorCode: bizerrors.CodeInternalServiceError,
+	}
+}
+
+// sendAgentClassifiedError 使用统一分类结果发送带正确业务码的中文错误事件
+func (s *chatAgentService) sendAgentClassifiedError(eventCh chan<- chat.StreamEvent, err error) {
+	classified := bizerrors.Classify(err)
+	code := classified.Code
+	if code == 0 {
+		code = bizerrors.CodeInternalServiceError
+	}
+	content := bizerrors.SanitizeUserMessage(classified.Message)
+	if content == "" {
+		content = "服务暂时不可用，请稍后重试"
+	}
+	eventCh <- chat.StreamEvent{
+		Type:      chat.EventError,
+		Content:   content,
+		ErrorCode: code,
 	}
 }

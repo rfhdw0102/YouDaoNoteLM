@@ -92,6 +92,15 @@ function getHttpErrorMessage(error: any): string | null {
  * 支持后端返回的标准格式: { code: number, message: string }
  */
 export function getErrorMessage(error: any, fallback: string = '操作失败'): string {
+  // 网络/超时判断必须位于通用 error.message 返回之前，避免漏出 axios 英文原文
+  if (error?.code === 'ERR_NETWORK' || error?.message === 'Network Error') {
+    return '网络连接失败，请检查网络';
+  }
+  if (error?.code === 'ECONNABORTED' ||
+      (typeof error?.message === 'string' && /^timeout of \d+ms exceeded/.test(error.message))) {
+    return '请求超时，请稍后重试';
+  }
+
   // 1. HTTP 状态码错误
   const httpMessage = getHttpErrorMessage(error);
   if (httpMessage) {
@@ -100,40 +109,85 @@ export function getErrorMessage(error: any, fallback: string = '操作失败'): 
 
   // 2. 后端返回的标准错误格式
   if (error?.response?.data?.message) {
-    const msg = error.response.data.message;
-    // 兜底：检测是否为原始 validator 错误格式
+    const msg = String(error.response.data.message);
     const parsed = parseRawValidatorError(msg);
-    return parsed || msg;
+    return sanitizeUserMessageText(parsed || msg, fallback);
   }
 
   // 3. 后端返回的标准错误格式（非 HTTP 错误）
   if (error?.message && typeof error.message === 'string') {
-    // 过滤掉 axios 内部错误信息
     if (error.message === 'token_refresh_failed') {
       return '登录已过期，请重新登录';
     }
-    // 处理 HTTP 状态码格式的错误信息 (如 "HTTP 404: Not Found")
     const httpMatch = error.message.match(/^HTTP (\d+):/);
     if (httpMatch) {
       const status = parseInt(httpMatch[1]);
       return HTTP_STATUS_MESSAGES[status] || `请求失败(${status})`;
     }
-    // 兜底：检测是否为原始 validator 错误格式
     const parsed = parseRawValidatorError(error.message);
-    return parsed || error.message;
-  }
-
-  // 4. 网络错误
-  if (error?.code === 'ERR_NETWORK') {
-    return '网络连接失败，请检查网络';
-  }
-
-  // 5. 超时错误
-  if (error?.code === 'ECONNABORTED') {
-    return '请求超时，请稍后重试';
+    return sanitizeUserMessageText(parsed || error.message, fallback);
   }
 
   return fallback;
+}
+
+/**
+ * 前端兜底清洗：拦截 URL / SQL / 上游英文原始错误 / 密钥等技术细节，
+ * 命中已知类别时映射中文文案，正常中文业务提示原样保留。
+ */
+export function sanitizeUserMessageText(text: string, fallback?: string): string {
+  const safeFallback = fallback || '操作失败，请稍后重试';
+  if (typeof text !== 'string' || text.trim() === '') {
+    return safeFallback;
+  }
+
+  const dangerPatterns = [
+    /https?:\/\//i,
+    /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d+\b/,
+    /Error\s+1\d{3}\b/i,
+    /status\s*code\s*:/i,
+    /invalid character/i,
+    /cannot unmarshal/i,
+    /dial tcp/i,
+    /goroutine/i,
+    /overdue-payment/i,
+    /Duplicate entry/i,
+    /panic:/i,
+    /runtime error/i,
+    /\.go:/i,
+    /connection refused/i,
+    /no such host/i,
+    /x509:/i,
+    /Access denied/i,
+    /account is in good standing/i,
+    /failed/i,
+    /\berror\b/i,
+    /bad request/i,
+    /timeout/i,
+    /unauthorized/i,
+    /forbidden/i,
+    /unexpected eof/i,
+    /\bsql:/i,
+    /\bSELECT\b[\s\S]{1,500}\bFROM\b/i,
+    /\bsk-[A-Za-z0-9_-]{8,}\b/,
+    /\bBearer\s+\S+/,
+  ];
+  const isDangerous = dangerPatterns.some((pattern) => pattern.test(text));
+  if (!isDangerous) {
+    return text;
+  }
+
+  // 欠费/quota 必须优先于认证，避免 "Access denied ... good standing" 被误报为 Key 无效
+  if (/overdue|arrearage|insufficient[_ ]quota|account is in good standing|exceeded your current quota|余额不足|欠费|额度不足/i.test(text)) {
+    return ERROR_CODES[40041];
+  }
+  if (/rate[_ ]limit|throttling|too many requests|\b429\b|限流|请求过于频繁/i.test(text)) {
+    return ERROR_CODES[40042];
+  }
+  if (/\b401\b|\b403\b|invalid[_ ]api[_ ]key|authentication_error|unauthorized|incorrect api key|认证失败/i.test(text)) {
+    return ERROR_CODES[40040];
+  }
+  return safeFallback;
 }
 
 /**
@@ -201,6 +255,12 @@ export const ERROR_CODES: Record<number, string> = {
   // 其他服务未配置 40030-40031
   40030: '请先在设置中配置 Embedding 服务',
   40031: '请先在设置中配置 ASR 语音识别服务',
+  // 上游错误分类 40040-40044
+  40040: '模型或外部服务认证失败，请前往「设置」检查 API Key 与权限',
+  40041: '模型服务账号欠费或额度不足，请充值或更换 API Key 后重试',
+  40042: '服务请求过于频繁，请稍后重试',
+  40043: '内容过长，超出模型上下文限制，请缩短内容后重试',
+  40044: '向量维度与索引不匹配，请检查 Embedding 维度配置',
   50001: '内部服务错误',
   // 配置健康检查错误码
   60001: '配置连通性测试失败',
@@ -293,12 +353,16 @@ export function getChatErrorMessage(error: string): string {
     }
   }
 
-  // 如果错误信息已经是中文且较短（≤20字），可能是后端已处理过的友好提示，直接使用
-  if (/^[一-龥]+$/.test(error) && error.length <= 20) {
+  const cleaned = sanitizeUserMessageText(error, '回答生成失败，请重试');
+  if (cleaned !== error) {
+    return cleaned;
+  }
+
+  // 后端已给出安全中文提示（允许标点、数字与 API Key 等正常词），原样展示
+  if (/[一-龥]/.test(error)) {
     return error;
   }
 
-  // 兜底：不暴露原始错误
   return '回答生成失败，请重试';
 }
 

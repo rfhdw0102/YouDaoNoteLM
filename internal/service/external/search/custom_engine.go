@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"YoudaoNoteLm/internal/service/external"
 )
 
 type customEngine struct {
@@ -56,9 +58,9 @@ func (e *customEngine) Search(query string, limit int) ([]SearchResultItem, erro
 	if resp.StatusCode != http.StatusOK {
 		body, readErr := io.ReadAll(resp.Body)
 		if readErr != nil {
-			return nil, fmt.Errorf("搜索API返回错误 %d, 且读取响应体失败: %w", resp.StatusCode, readErr)
+			return nil, fmt.Errorf("搜索服务读取响应失败: %w", readErr)
 		}
-		return nil, fmt.Errorf("搜索API返回错误 %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("搜索服务请求失败: %w", external.NewUpstreamError(e.name, resp.StatusCode, body))
 	}
 
 	var apiResp struct {

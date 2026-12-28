@@ -4,7 +4,10 @@ package embedding
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strconv"
 
+	"YoudaoNoteLm/internal/service/external"
 	einoOpenai "github.com/cloudwego/eino-ext/components/embedding/openai"
 	"github.com/cloudwego/eino/components/embedding"
 )
@@ -53,7 +56,7 @@ func (s *OpenAIEmbeddingService) Name() string {
 func (s *OpenAIEmbeddingService) Embed(text string) ([]float64, error) {
 	results, err := s.embedder.EmbedStrings(context.Background(), []string{text})
 	if err != nil {
-		return nil, err
+		return nil, wrapEmbeddingUpstreamError("embedding", err)
 	}
 	if len(results) == 0 {
 		return nil, fmt.Errorf("Embedding 返回空结果")
@@ -62,7 +65,34 @@ func (s *OpenAIEmbeddingService) Embed(text string) ([]float64, error) {
 }
 
 func (s *OpenAIEmbeddingService) EmbedBatch(texts []string) ([][]float64, error) {
-	return s.embedder.EmbedStrings(context.Background(), texts)
+	results, err := s.embedder.EmbedStrings(context.Background(), texts)
+	if err != nil {
+		return nil, wrapEmbeddingUpstreamError("embedding", err)
+	}
+	return results, nil
+}
+
+var embedStatusCodePattern = regexp.MustCompile(`(?i)(?:status\s*code|error\s*code|code)\s*[:=]?\s*(\d{3})\b`)
+
+// wrapEmbeddingUpstreamError 将 Eino/SDK 返回的非 2xx 文本错误包装为带状态码的 UpstreamError，
+// 同时通过 %w 保留原始错误链供 Classify 提取 body 特征（欠费/维度/上下文长度等）。
+func wrapEmbeddingUpstreamError(service string, err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	m := embedStatusCodePattern.FindStringSubmatch(msg)
+	if len(m) > 1 {
+		if code, convErr := strconv.Atoi(m[1]); convErr == nil && code >= 100 && code <= 599 {
+			return fmt.Errorf("向量服务请求失败: %w", &external.UpstreamError{
+				Service:      service,
+				StatusCode:   code,
+				UpstreamCode: external.ExtractUpstreamCode([]byte(msg)),
+				BodySnippet:  external.TruncateUTF8(msg, 500),
+			})
+		}
+	}
+	return fmt.Errorf("向量服务请求失败: %w", err)
 }
 
 // GetEmbedder 获取底层的 eino Embedder（供 RAG 流程直接使用）

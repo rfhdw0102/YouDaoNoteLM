@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"YoudaoNoteLm/internal/service/external"
 )
 
 const (
@@ -103,7 +105,7 @@ func (r *SiliconFlowReranker) Rerank(query string, documents []string, topN int)
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("SiliconFlow API 返回错误 [%d]: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("SiliconFlow API 请求失败: %w", external.NewUpstreamError("siliconflow-reranker", resp.StatusCode, body))
 	}
 
 	// 解析响应

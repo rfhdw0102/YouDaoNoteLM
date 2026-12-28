@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"YoudaoNoteLm/internal/service/external"
 )
 
 const defaultAnthropicURL = "https://api.anthropic.com"
@@ -191,7 +193,7 @@ func (c *AnthropicClient) doRequest(messages []Message, tools []anthropicTool) (
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Anthropic API 返回错误 %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("Anthropic API 请求失败: %w", external.NewUpstreamError("anthropic", resp.StatusCode, body))
 	}
 
 	var result anthropicResponse

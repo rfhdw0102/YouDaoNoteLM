@@ -332,7 +332,7 @@ func (s *searchService) tryDegrade(req *SearchRequest, err error, queryHash stri
 		Meta: map[string]any{
 			"degraded":   true,
 			"query_hash": queryHash,
-			"reason":     err.Error(),
+			"reason":     "部分检索服务暂时不可用，已返回可用结果",
 		},
 	}
 }

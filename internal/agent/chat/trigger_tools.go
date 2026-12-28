@@ -167,9 +167,18 @@ func (t *triggerSearchTool) RunQuery(ctx context.Context, query string) (string,
 				if evt.ErrorCode == bizerrors.CodeConflict {
 					return false
 				}
+				code := evt.ErrorCode
+				if code == 0 {
+					code = bizerrors.CodeInternalServiceError
+				}
+				content := bizerrors.SanitizeUserMessage(evt.Error)
+				if content == "" {
+					content = "搜索服务暂时不可用，请稍后重试"
+				}
 				sendEventSafely(runCtx, bgEventCh, StreamEvent{
-					Type:    EventError,
-					Content: evt.Error,
+					Type:      EventError,
+					Content:   content,
+					ErrorCode: code,
 				})
 				return false
 			}
@@ -334,7 +343,7 @@ func (t *triggerGenerationTool) InvokableRun(ctx context.Context, argumentsInJSO
 		sources, err := t.sourceRepo.FindByIDs(t.sourceIDs)
 		if err != nil {
 			logger.Error("[triggerGeneration] 获取资料失败", zap.Error(err))
-			sendEventSafely(runCtx, bgEventCh, StreamEvent{Type: EventError, Content: "获取资料内容失败"})
+			sendEventSafely(runCtx, bgEventCh, StreamEvent{Type: EventError, Content: "获取资料内容失败", ErrorCode: bizerrors.CodeInternalServiceError})
 			return
 		}
 
@@ -346,7 +355,7 @@ func (t *triggerGenerationTool) InvokableRun(ctx context.Context, argumentsInJSO
 		}
 		markdown := mdBuilder.String()
 		if markdown == "" {
-			sendEventSafely(runCtx, bgEventCh, StreamEvent{Type: EventError, Content: "资料内容为空，无法生成"})
+			sendEventSafely(runCtx, bgEventCh, StreamEvent{Type: EventError, Content: "资料内容为空，无法生成", ErrorCode: bizerrors.CodeInvalidParam})
 			return
 		}
 
@@ -354,7 +363,12 @@ func (t *triggerGenerationTool) InvokableRun(ctx context.Context, argumentsInJSO
 		content, err := t.generateFn(runCtx, t.userID, t.notebookID, markdown, args.Type, args.Prompt, t.sourceIDs)
 		if err != nil {
 			logger.Error("[triggerGeneration] 生成失败", zap.Error(err))
-			sendEventSafely(runCtx, bgEventCh, StreamEvent{Type: EventError, Content: "生成失败: " + err.Error()})
+			classified := bizerrors.Classify(err)
+			code := classified.Code
+			if code == 0 {
+				code = bizerrors.CodeInternalServiceError
+			}
+			sendEventSafely(runCtx, bgEventCh, StreamEvent{Type: EventError, Content: classified.Message, ErrorCode: code})
 			return
 		}
 

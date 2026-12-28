@@ -3,6 +3,7 @@ package auth
 import (
 	"YoudaoNoteLm/internal/model/dto/request"
 	"YoudaoNoteLm/internal/service"
+	bizerrors "YoudaoNoteLm/pkg/errors"
 	"YoudaoNoteLm/pkg/response"
 	"github.com/gin-gonic/gin"
 )
@@ -27,13 +28,14 @@ func NewController(authService service.AuthService, userService service.UserServ
 func (ctrl *Controller) Register(c *gin.Context) {
 	var req request.RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	// 校验两次密码是否一致
 	if err := req.Validate(); err != nil {
-		response.BadRequest(c, err.Error())
+		validationMsg := bizerrors.SanitizeUserMessage(err.Error())
+		response.BadRequest(c, validationMsg)
 		return
 	}
 
@@ -60,7 +62,7 @@ func (ctrl *Controller) GetCaptcha(c *gin.Context) {
 func (ctrl *Controller) Login(c *gin.Context) {
 	var req request.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -77,7 +79,7 @@ func (ctrl *Controller) Login(c *gin.Context) {
 func (ctrl *Controller) SendCode(c *gin.Context) {
 	var req request.SendCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -94,13 +96,14 @@ func (ctrl *Controller) SendCode(c *gin.Context) {
 func (ctrl *Controller) ResetPassword(c *gin.Context) {
 	var req request.ResetPasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
 	// 校验两次密码是否一致
 	if err := req.Validate(); err != nil {
-		response.BadRequest(c, err.Error())
+		validationMsg := bizerrors.SanitizeUserMessage(err.Error())
+		response.BadRequest(c, validationMsg)
 		return
 	}
 
@@ -116,7 +119,7 @@ func (ctrl *Controller) ResetPassword(c *gin.Context) {
 func (ctrl *Controller) RefreshToken(c *gin.Context) {
 	var req request.RefreshTokenRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -133,7 +136,7 @@ func (ctrl *Controller) RefreshToken(c *gin.Context) {
 func (ctrl *Controller) Logout(c *gin.Context) {
 	var req request.LogoutRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
+		response.BindError(c, err)
 		return
 	}
 

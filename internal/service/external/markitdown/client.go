@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"YoudaoNoteLm/internal/service/external"
+	bizerrors "YoudaoNoteLm/pkg/errors"
 	"YoudaoNoteLm/pkg/logger"
 
 	"go.uber.org/zap"
@@ -19,14 +21,29 @@ import (
 
 // ConvertError 转换错误，包含用户友好的消息
 type ConvertError struct {
-	Code       string // 错误码：timeout, network, forbidden, not_found, server_error, unknown
-	UserMsg    string // 用户友好的错误消息
-	DetailMsg  string // 详细技术信息（用于日志）
-	HTTPStatus int    // HTTP 状态码（如果适用）
+	Code        string // 错误码：timeout, network, forbidden, not_found, server_error, unknown
+	UserMsg     string // 用户友好的错误消息
+	DetailMsg   string // 详细技术信息（用于日志）
+	HTTPStatus  int    // HTTP 状态码（如果适用）
+	UpstreamErr error  // 结构化上游错误（可选）
 }
 
 func (e *ConvertError) Error() string {
 	return e.DetailMsg
+}
+
+func (e *ConvertError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.UpstreamErr
+}
+
+func (e *ConvertError) StatusInfo() (int, string) {
+	if e == nil {
+		return 0, ""
+	}
+	return e.HTTPStatus, e.Code
 }
 
 // newConvertError 创建转换错误
@@ -145,7 +162,7 @@ func (c *client) ConvertReaderWithContext(ctx context.Context, filename string, 
 	if resp.StatusCode != http.StatusOK {
 		respBody, readErr := io.ReadAll(resp.Body)
 		if readErr != nil {
-			return "", fmt.Errorf("MarkItDown返回错误 %d（读取响应体失败: %v）", resp.StatusCode, readErr)
+			return "", fmt.Errorf("MarkItDown 转换服务读取响应失败: %w", readErr)
 		}
 		logger.Error("MarkItDown 返回错误",
 			zap.String("file", filename),
@@ -153,7 +170,7 @@ func (c *client) ConvertReaderWithContext(ctx context.Context, filename string, 
 			zap.Duration("elapsed", time.Since(start)),
 			zap.String("response", string(respBody)),
 		)
-		return "", fmt.Errorf("MarkItDown返回错误 %d: %s", resp.StatusCode, string(respBody))
+		return "", fmt.Errorf("MarkItDown 转换服务请求失败: %w", external.NewUpstreamError("markitdown", resp.StatusCode, respBody))
 	}
 
 	respBody, err := io.ReadAll(resp.Body)
@@ -270,7 +287,8 @@ func (c *client) ConvertFromURLWithContext(ctx context.Context, url string) (str
 		if readErr != nil {
 			return "", newConvertError("server_error", "无法获取该网页内容", fmt.Sprintf("读取响应体失败: %v", readErr), resp.StatusCode)
 		}
-		detailMsg := fmt.Sprintf("MarkItDown URL转换返回错误 %d: %s", resp.StatusCode, string(respBody))
+		upstreamErr := external.NewUpstreamError("markitdown", resp.StatusCode, respBody)
+		detailMsg := upstreamErr.Error()
 
 		// 根据 HTTP 状态码返回用户友好的错误信息
 		var code string
@@ -291,7 +309,9 @@ func (c *client) ConvertFromURLWithContext(ctx context.Context, url string) (str
 			zap.Duration("elapsed", time.Since(start)),
 			zap.String("code", code),
 		)
-		return "", newConvertError(code, "无法获取该网页内容", detailMsg, resp.StatusCode)
+		convErr := newConvertError(code, "无法获取该网页内容", detailMsg, resp.StatusCode)
+		convErr.UpstreamErr = upstreamErr
+		return "", convErr
 	}
 
 	respBody, err := io.ReadAll(resp.Body)
@@ -319,7 +339,7 @@ func (c *client) ConvertFromURLWithContext(ctx context.Context, url string) (str
 			zap.String("message", result.Message),
 			zap.Duration("elapsed", time.Since(start)),
 		)
-		return "", fmt.Errorf("%s", result.Message)
+		return "", fmt.Errorf("%s", bizerrors.SanitizeUserMessage(result.Message))
 	}
 
 	logger.Info("MarkItDown URL 转换成功",

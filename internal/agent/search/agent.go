@@ -384,12 +384,7 @@ func (a *SearchAgent) ExecuteStream(ctx context.Context, userID, notebookID uint
 		// per-user 限流
 		release, err := a.limiter.acquire(userID)
 		if err != nil {
-			event := &service.SearchAgentEvent{Type: "error", Error: err.Error()}
-			if bizErr, ok := err.(*bizerrors.BizError); ok {
-				event.ErrorCode = bizErr.Code
-				event.Error = bizErr.Message
-			}
-			send(event)
+			send(newSearchErrorEvent(err))
 			return
 		}
 		defer release()
@@ -400,12 +395,7 @@ func (a *SearchAgent) ExecuteStream(ctx context.Context, userID, notebookID uint
 				zap.Uint("user_id", userID),
 				zap.Error(err),
 			)
-			event := &service.SearchAgentEvent{Type: "error", Error: err.Error()}
-			if bizErr, ok := err.(*bizerrors.BizError); ok {
-				event.ErrorCode = bizErr.Code
-				event.Error = bizErr.Message // 使用友好的错误消息，而不是包含错误码的完整信息
-			}
-			send(event)
+			send(newSearchErrorEvent(err))
 			return
 		}
 
@@ -434,12 +424,16 @@ func (a *SearchAgent) ExecuteStream(ctx context.Context, userID, notebookID uint
 
 			if event.Err != nil {
 				if ctx.Err() != nil {
-					send(&service.SearchAgentEvent{Type: "error", Error: "搜索超时，请稍后重试"})
+					send(&service.SearchAgentEvent{Type: "error", Error: "搜索超时，请稍后重试", ErrorCode: bizerrors.CodeRequestTimeout})
 				} else if bizErr := extractBizError(event.Err); bizErr != nil {
 					// 保留工具返回的业务错误码（如搜索引擎未配置、API Key 无效等），便于前端精确提示
-					send(&service.SearchAgentEvent{Type: "error", ErrorCode: bizErr.Code, Error: bizErr.Message})
+					code := bizErr.Code
+					if code == 0 {
+						code = bizerrors.CodeInternalServiceError
+					}
+					send(&service.SearchAgentEvent{Type: "error", ErrorCode: code, Error: bizerrors.SanitizeUserMessage(bizErr.Message)})
 				} else {
-					send(&service.SearchAgentEvent{Type: "error", Error: event.Err.Error()})
+					send(newSearchErrorEvent(event.Err))
 				}
 				return
 			}
@@ -632,4 +626,18 @@ func (a *SearchAgent) ExecuteWithImport(ctx context.Context, userID, notebookID 
 		Content:      finalContent,
 		SearchRounds: searchRounds,
 	}, nil
+}
+
+// newSearchErrorEvent 统一构造含非零 error_code 与安全中文提示的搜索 SSE 错误事件
+func newSearchErrorEvent(err error) *service.SearchAgentEvent {
+	classified := bizerrors.Classify(err)
+	code := classified.Code
+	if code == 0 {
+		code = bizerrors.CodeInternalServiceError
+	}
+	message := bizerrors.SanitizeUserMessage(classified.Message)
+	if message == "" {
+		message = "搜索服务暂时不可用，请稍后重试"
+	}
+	return &service.SearchAgentEvent{Type: "error", ErrorCode: code, Error: message}
 }

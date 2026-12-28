@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"YoudaoNoteLm/internal/service/external"
 	"YoudaoNoteLm/pkg/logger"
 
 	"go.uber.org/zap"
@@ -78,6 +79,8 @@ type openaiResponse struct {
 	} `json:"choices"`
 	Error *struct {
 		Message string `json:"message"`
+		Code    string `json:"code"`
+		Type    string `json:"type"`
 	} `json:"error"`
 }
 
@@ -207,7 +210,7 @@ func (c *openaiClient) doRequest(messages []Message, tools []ToolDef) (*openaiRe
 	readMs := time.Since(reqStart).Milliseconds() - networkMs
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("LLM返回错误 %d: %s", resp.StatusCode, string(respBody))
+		return nil, fmt.Errorf("LLM 服务请求失败: %w", external.NewUpstreamError(c.name, resp.StatusCode, respBody))
 	}
 
 	var oaiResp openaiResponse
@@ -216,7 +219,22 @@ func (c *openaiClient) doRequest(messages []Message, tools []ToolDef) (*openaiRe
 	}
 
 	if oaiResp.Error != nil {
-		return nil, fmt.Errorf("LLM错误: %s", oaiResp.Error.Message)
+		upCode := oaiResp.Error.Code
+		if upCode == "" {
+			upCode = oaiResp.Error.Type
+		}
+		syntheticBody, _ := json.Marshal(map[string]any{
+			"error": map[string]any{
+				"code":    upCode,
+				"message": oaiResp.Error.Message,
+			},
+		})
+		return nil, &external.UpstreamError{
+			Service:      c.name,
+			StatusCode:   http.StatusBadRequest,
+			UpstreamCode: upCode,
+			BodySnippet:  string(syntheticBody),
+		}
 	}
 
 	if len(oaiResp.Choices) == 0 {

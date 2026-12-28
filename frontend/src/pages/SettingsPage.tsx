@@ -16,7 +16,7 @@ import * as youdaoApi from '../api/youdao';
 import type { UserConfig, UserLLMConfig, UserConfigRequest } from '../api/userConfig';
 import type { ProviderInfo } from '../api/providers';
 import type { YoudaoBindStatus } from '../api/youdao';
-import { getErrorMessage } from '../utils/error';
+import { getErrorMessage, sanitizeUserMessageText } from '../utils/error';
 import LongTermMemorySettings from '../components/settings/LongTermMemorySettings';
 import SettingsNav, { type SettingsNavItem } from '../components/settings/SettingsNav';
 import SaveBar from '../components/settings/SaveBar';
@@ -123,50 +123,48 @@ export default function SettingsPage() {
 
   // 格式化测试结果消息，对用户不友好的后端错误进行转换
   const formatTestResultMessage = (result: { healthy: boolean; message: string; detail?: string }): { message: string; showDetail: boolean } => {
+    const safeMessage = sanitizeUserMessageText(result.message || '', '连接测试失败，请检查配置是否正确');
     if (result.healthy) {
-      return { message: result.message, showDetail: false };
+      return { message: safeMessage, showDetail: false };
     }
 
-    // 向量维度不匹配
-    if (result.message.includes('向量维度不匹配')) {
-      const match = result.detail?.match(/请将向量维度修改为 (\d+)/);
+    // detail 仅允许安全中文建议参与维度数字解析，绝不拼接原始 detail 展示
+    const rawDetail = result.detail || '';
+    const safeDetail = /^请将向量维度修改为\s*\d+$/.test(rawDetail) ? rawDetail : '';
+
+    if (safeMessage.includes('欠费') || safeMessage.includes('额度不足')) {
+      return { message: safeMessage, showDetail: false };
+    }
+    if (safeMessage.includes('内容过长') || safeMessage.includes('上下文')) {
+      return { message: safeMessage, showDetail: false };
+    }
+
+    if (safeMessage.includes('向量维度不匹配') || safeMessage.includes('向量维度错误')) {
+      const match = safeDetail.match(/请将向量维度修改为\s*(\d+)/);
       if (match) {
         return { message: `向量维度错误，该向量模型支持 ${match[1]} 维度，请更改后重试`, showDetail: false };
       }
+      return { message: safeMessage, showDetail: false };
     }
 
-    // 向量维度配置错误（API 返回的维度不支持）
-    if (result.message.includes('向量维度错误')) {
-      return { message: result.message, showDetail: false };
+    if (safeMessage.includes('API Key') || safeMessage.includes('认证失败')) {
+      return { message: safeMessage, showDetail: false };
     }
 
-    // API Key 相关错误
-    if (result.message.includes('API Key') || result.detail?.includes('401') || result.detail?.includes('403')) {
-      return { message: 'API Key 无效或无权限，请检查后重试', showDetail: false };
+    if (safeMessage.includes('模型') && safeMessage.includes('不存在')) {
+      return { message: safeMessage, showDetail: false };
     }
-
-    // 模型不存在
-    if (result.message.includes('模型') && result.message.includes('不存在')) {
-      return { message: result.message, showDetail: false };
-    }
-
-    // 连接超时
-    if (result.message.includes('超时') || result.detail?.includes('timeout')) {
+    if (safeMessage.includes('超时')) {
       return { message: '连接超时，请检查 API 地址是否正确', showDetail: false };
     }
-
-    // 连接失败
-    if (result.message.includes('连接失败') || result.detail?.includes('connection')) {
+    if (safeMessage.includes('连接失败')) {
       return { message: '连接失败，请检查 API 地址是否正确', showDetail: false };
     }
-
-    // 限流
-    if (result.message.includes('限流') || result.detail?.includes('429')) {
+    if (safeMessage.includes('限流')) {
       return { message: '当前请求被限流，请稍后重试', showDetail: false };
     }
 
-    // 其他错误，返回通用提示
-    return { message: '连接测试失败，请检查配置是否正确', showDetail: false };
+    return { message: safeMessage, showDetail: false };
   };
 
   // 获取当前选中 provider 的配置要求
