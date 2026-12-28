@@ -240,14 +240,14 @@ func classifyKindBySignals(statusCode int, lower string) ClassifiedError {
 		return classifiedForKind(KindDimension)
 	}
 
-	// 超时（文本特征或 408/504）
-	if statusCode == 408 || statusCode == 504 || containsAny("timeout", "timed out", "deadline exceeded", "i/o timeout", "timeout of", "超时") {
-		return classifiedForKind(KindTimeout)
-	}
-
-	// 上游 5xx 不可用
+	// 上游 5xx 不可用（SPEC step 5：StatusCode >= 500 优先于网络文本特征，504 也归 KindUnavailable）
 	if statusCode >= 500 {
 		return classifiedForKind(KindUnavailable)
+	}
+
+	// 超时（文本特征或 408）
+	if statusCode == 408 || containsAny("timeout", "timed out", "deadline exceeded", "i/o timeout", "timeout of", "超时") {
+		return classifiedForKind(KindTimeout)
 	}
 
 	// 网络连接 / DNS / TLS 失败

@@ -616,6 +616,16 @@ paths:
         schema:
           type: integer
           minimum: 1
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -659,6 +669,17 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 404
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -713,6 +734,16 @@ paths:
                   type: string
               required:
               - name
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -750,6 +781,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -788,6 +829,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/BatchDeleteRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -820,6 +871,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -863,6 +924,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -906,6 +977,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -949,6 +1030,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -992,6 +1083,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NoteSourceRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1035,6 +1136,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/DeleteByNoteRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1060,6 +1171,15 @@ paths:
       operationId: post_api_v1_sources_reimport_all
       security:
       - bearerAuth: []
+      x-envelope-codes:
+      - 0
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1095,6 +1215,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ReimportRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1138,6 +1268,27 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SearchRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40010
+      - 40011
+      - 40012
+      - 40013
+      - 40014
+      - 40015
+      - 40016
+      - 40020
+      - 40021
+      - 40022
+      - 40023
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1192,6 +1343,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SearchRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: SSE data 帧为 SearchAgentEvent JSON；type=error 时含安全中文 error 与非零 error_code；每 15 秒发送 heartbeat 注释帧。
@@ -1231,6 +1392,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/URLImportRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1274,6 +1445,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SearchImportRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1310,6 +1491,20 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/GenerationRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40020
+      - 40021
+      - 40022
+      - 40023
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1357,6 +1552,16 @@ paths:
         schema:
           type: integer
           minimum: 1
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1395,6 +1600,16 @@ paths:
         required: true
         schema:
           type: string
+      x-envelope-codes:
+      - 0
+      - 401
+      - 404
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1430,6 +1645,16 @@ paths:
         required: true
         schema:
           type: string
+      x-envelope-codes:
+      - 0
+      - 401
+      - 404
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1461,6 +1686,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ExportRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功返回附件字节；失败仍为 HTTP 200 JSON envelope。
@@ -1517,6 +1752,19 @@ paths:
                   format: binary
               required:
               - file
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40001
+      - 40002
+      - 40003
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1569,6 +1817,17 @@ paths:
                   format: binary
               required:
               - file
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40031
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1606,6 +1865,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AudioConfirmRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40005
+      - 40009
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1644,6 +1915,17 @@ paths:
         required: true
         schema:
           type: string
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40009
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1681,6 +1963,16 @@ paths:
         required: true
         schema:
           type: string
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1716,6 +2008,16 @@ paths:
         required: true
         schema:
           type: string
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1747,6 +2049,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ConversationRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1784,6 +2096,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1823,6 +2145,17 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 404
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1871,6 +2204,17 @@ paths:
                   type: string
               required:
               - title
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 404
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1903,6 +2247,17 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 404
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1936,6 +2291,17 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 404
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -1981,6 +2347,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SendMessageRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: Gin 命名 SSE 事件；事件 data 为 StreamEvent JSON，data 字段为多态负载；type=error 时含安全中文 content 与非零 error_code。
@@ -2014,6 +2390,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2123,6 +2509,16 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 60001
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2164,6 +2560,15 @@ paths:
           - search
           - asr
           - embedding
+      x-envelope-codes:
+      - 0
+      - 400
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2193,6 +2598,15 @@ paths:
       operationId: get_api_v1_user_config_llm
       security:
       - bearerAuth: []
+      x-envelope-codes:
+      - 0
+      - 401
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2229,6 +2643,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 60001
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2273,6 +2698,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 60001
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2310,6 +2746,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2335,6 +2781,15 @@ paths:
       operationId: get_api_v1_user_config_search
       security:
       - bearerAuth: []
+      x-envelope-codes:
+      - 0
+      - 401
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2371,6 +2826,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 60001
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2415,6 +2881,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 60001
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2452,6 +2929,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2477,6 +2964,15 @@ paths:
       operationId: get_api_v1_user_config_asr
       security:
       - bearerAuth: []
+      x-envelope-codes:
+      - 0
+      - 401
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2513,6 +3009,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 60001
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2557,6 +3064,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 60001
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2594,6 +3112,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2619,6 +3147,15 @@ paths:
       operationId: get_api_v1_user_config_embedding
       security:
       - bearerAuth: []
+      x-envelope-codes:
+      - 0
+      - 401
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2655,6 +3192,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 60001
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2699,6 +3247,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 60001
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2736,6 +3295,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2761,6 +3330,15 @@ paths:
       operationId: get_api_v1_user_config_reranker
       security:
       - bearerAuth: []
+      x-envelope-codes:
+      - 0
+      - 401
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2797,6 +3375,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 60001
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2841,6 +3430,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UserConfigRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 60001
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2878,6 +3478,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -2910,6 +3520,16 @@ paths:
         schema:
           type: integer
           minimum: 0
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -3030,6 +3650,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/YoudaoBindRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40007
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -3055,6 +3686,15 @@ paths:
       operationId: delete_api_v1_youdao_bind
       security:
       - bearerAuth: []
+      x-envelope-codes:
+      - 0
+      - 401
+      - 500
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -3078,6 +3718,15 @@ paths:
       operationId: get_api_v1_youdao_bind
       security:
       - bearerAuth: []
+      x-envelope-codes:
+      - 0
+      - 401
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -3113,6 +3762,16 @@ paths:
         required: false
         schema:
           type: string
+      x-envelope-codes:
+      - 0
+      - 401
+      - 40007
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -3151,6 +3810,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/YoudaoImportRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40007
+      - 40008
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
@@ -3189,6 +3860,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/YoudaoBatchImportRequest'
+      x-envelope-codes:
+      - 0
+      - 400
+      - 401
+      - 40007
+      - 40008
+      - 40040
+      - 40041
+      - 40042
+      - 40043
+      - 40044
+      - 500
       responses:
         '200':
           description: 成功；应用错误也使用 HTTP 200，并通过 envelope.code 表示。
