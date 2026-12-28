@@ -15,8 +15,6 @@ interface NotebookCardProps {
 /** 折角书签笔记本卡：书脊 + 折角 + 类型图标 + 元信息。书脊色只表达身份。 */
 export default function NotebookCard({ notebook, onOpen, onMenu, index = 0 }: NotebookCardProps) {
   const spine = spineColor(notebook.id);
-  const sources = notebook.sources?.length ?? 0;
-  const conversations = notebook.conversations?.length ?? 0;
 
   return (
     <motion.div
@@ -59,9 +57,9 @@ export default function NotebookCard({ notebook, onOpen, onMenu, index = 0 }: No
         )}
       </div>
       <h3 className="text-sm font-semibold text-rd-ink mb-0.5 truncate">{notebook.name}</h3>
-      <p className="text-[11.5px] text-rd-muted truncate">
-        {notebook.description || `${sources} 个来源 · ${conversations} 次对话`}
-      </p>
+      {notebook.description && (
+        <p className="text-[11.5px] text-rd-muted truncate">{notebook.description}</p>
+      )}
       <footer className="mt-auto pt-3 flex items-center justify-between text-[10.5px] text-rd-muted">
         <span>{formatDate(notebook.updatedAt)}</span>
         <span className="inline-flex items-center gap-1 text-rd-blue opacity-0 -translate-x-1 transition-all duration-200 ease-out group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0">
