@@ -13,7 +13,7 @@ import (
 	"io"
 	"mime/multipart"
 	"path/filepath"
-	"time"
+	"strings"
 
 	bizerrors "YoudaoNoteLm/pkg/errors"
 	"go.uber.org/zap"
@@ -185,28 +185,33 @@ func (s *userService) UploadAvatar(id uint, file *multipart.FileHeader) (string,
 		return "", fmt.Errorf("上传头像到 MinIO 失败: %w", err)
 	}
 
-	// 更新用户头像路径（存储 objectName，访问时通过预签名 URL）
+	// 更新用户头像路径（存储 objectName，访问时通过后端代理 URL）
 	user.Avatar = objectName
 	if err := s.userRepo.Update(user); err != nil {
 		return "", err
 	}
 
-	// 生成预签名 URL 返回给前端
-	presignedURL, err := s.storage.GetPresignedURL(objectName, 24*time.Hour)
-	if err != nil {
-		logger.Warn("生成头像预签名 URL 失败，降级使用代理 URL", zap.Error(err))
-		return s.avatarProxyURL(objectName), nil
-	}
-
 	logger.Info("头像上传成功", zap.Uint("user_id", id), zap.String("object", objectName))
-	return presignedURL, nil
+	return avatarProxyURL(objectName), nil
 }
 
-// avatarProxyURL 构建后端代理 URL（presign 失败时的降级方案）
-// 浏览器通过此路径访问，后端负责从 MinIO 拉取并返回内容，避免返回 raw objectName 导致 404
+// avatarProxyURL 构建后端相对代理 URL
+// 浏览器通过此路径访问，后端负责从 MinIO 拉取并返回内容；相对路径不依赖 MinIO 预签名 host 对浏览器可达
 // objectName 形如 "avatars/1.png"，路由使用通配符 *objectName 捕获整段路径
-func (s *userService) avatarProxyURL(objectName string) string {
+func avatarProxyURL(objectName string) string {
 	return "/api/v1/files/avatar/" + objectName
+}
+
+// resolveAvatarURL 将 user.Avatar 字段映射为返回给前端的头像 URL：
+// 空字符串保持为空；存量完整 http(s) URL 或已以 /api/ 开头的路径保持原值；其余 MinIO 对象路径转为相对代理路径
+func resolveAvatarURL(avatar string) string {
+	if avatar == "" {
+		return ""
+	}
+	if strings.HasPrefix(avatar, "http://") || strings.HasPrefix(avatar, "https://") || strings.HasPrefix(avatar, "/api/") {
+		return avatar
+	}
+	return avatarProxyURL(avatar)
 }
 
 // ChangePassword 修改密码
@@ -262,16 +267,7 @@ func (s *userService) DeleteAccount(id uint, req *request.DeleteAccountRequest) 
 
 // GetUserResponse 获取用户响应
 func (s *userService) GetUserResponse(user *entity.User) *dto.UserResponse {
-	avatarURL := user.Avatar
-	// 如果头像是 MinIO 对象路径，生成预签名 URL
-	if user.Avatar != "" && s.storage != nil {
-		if presignedURL, err := s.storage.GetPresignedURL(user.Avatar, 24*time.Hour); err == nil {
-			avatarURL = presignedURL
-		} else {
-			logger.Warn("生成头像预签名 URL 失败，降级使用代理 URL", zap.String("path", user.Avatar), zap.Error(err))
-			avatarURL = s.avatarProxyURL(user.Avatar)
-		}
-	}
+	avatarURL := resolveAvatarURL(user.Avatar)
 
 	return &dto.UserResponse{
 		ID:        user.ID,
