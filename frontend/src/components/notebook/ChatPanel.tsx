@@ -355,21 +355,11 @@ function CopyButton({
 
 export interface ChatPanelProps {
   notebookName?: string;
-  notebookNameInput?: string;
-  setNotebookNameInput?: (name: string) => void;
-  editingName?: boolean;
-  setEditingName?: (editing: boolean) => void;
-  onFinishRename?: () => void;
   onBackHome?: () => void;
 }
 
 export default function ChatPanel({
   notebookName = '',
-  notebookNameInput = '',
-  setNotebookNameInput,
-  editingName = false,
-  setEditingName,
-  onFinishRename,
   onBackHome,
 }: ChatPanelProps = {}) {
   const navigate = useNavigate();
@@ -388,6 +378,8 @@ export default function ChatPanel({
   const [showModelList, setShowModelList] = useState(false);
   const [editingConvId, setEditingConvId] = useState<string | null>(null);
   const [editConvTitle, setEditConvTitle] = useState('');
+  const [editingHeaderConvId, setEditingHeaderConvId] = useState<string | null>(null);
+  const [headerConvTitle, setHeaderConvTitle] = useState('');
   const [llmConfigs, setLlmConfigs] = useState<UserLLMConfig[]>([]);
   const [selectedLlmConfigId, setSelectedLlmConfigId] = useState<number>(0);
   const [deletingConvId, setDeletingConvId] = useState<string | null>(null);
@@ -395,6 +387,7 @@ export default function ChatPanel({
   const prevConvIdRef = useRef<string | null>(null);
   const prevStreamingConvIdRef = useRef<string | null>(null);
   const modelListRef = useRef<HTMLDivElement>(null);
+  const skipHeaderRenameBlurRef = useRef(false);
 
   // Check if any message is streaming
   const isStreaming = conversation?.messages.some((m) => m.isStreaming) ?? false;
@@ -548,9 +541,30 @@ export default function ChatPanel({
     setEditingConvId(null);
   };
 
+  const isEditingHeaderConv = Boolean(conversation && editingHeaderConvId === conversation.id);
+
+  const handleStartRenameHeaderConv = () => {
+    if (!conversation) return;
+    skipHeaderRenameBlurRef.current = false;
+    setHeaderConvTitle(conversationTitle);
+    setEditingHeaderConvId(conversation.id);
+  };
+
+  const handleFinishRenameHeaderConv = async () => {
+    const targetConvId = editingHeaderConvId;
+    const trimmed = headerConvTitle.trim();
+    setEditingHeaderConvId(null);
+    if (!targetConvId || !trimmed || trimmed === conversationTitle) return;
+    try {
+      await renameConversation(currentNotebookId, targetConvId, trimmed);
+    } catch (err) {
+      console.error('Failed to rename conversation:', err);
+    }
+  };
+
   return (
     <div className="rd h-full flex flex-col bg-rd-sheet text-rd-ink">
-      {/* Header：左侧笔记本上下文（返回 + 可重命名名称 + 来源数），右侧对话列表 + 新对话（52px，与左右栏对齐） */}
+      {/* Header：左侧返回 + 笔记本名 + 可重命名当前会话名，右侧对话列表 + 新对话（52px，与左右栏对齐） */}
       <div className="relative flex-shrink-0">
       <div className="h-[52px] flex items-center justify-between gap-3 px-[18px] bg-rd-sheet">
         <div className="flex items-center gap-2 min-w-0">
@@ -561,36 +575,53 @@ export default function ChatPanel({
           >
             <ArrowLeft size={16} />
           </button>
-          {editingName ? (
-            <input
-              autoFocus
-              value={notebookNameInput}
-              onChange={(e) => setNotebookNameInput?.(e.target.value)}
-              onBlur={onFinishRename}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') onFinishRename?.();
-                if (e.key === 'Escape') { setNotebookNameInput?.(notebookName); setEditingName?.(false); }
-              }}
-              className="min-w-0 w-[140px] text-[13px] font-semibold text-rd-ink bg-transparent outline-none border-b border-rd-blue px-1 py-0.5"
-            />
-          ) : (
-            <button
-              onClick={() => setEditingName?.(true)}
-              className="group flex items-center gap-1.5 min-w-0 text-[13px] font-semibold text-rd-ink hover:text-rd-blue transition-colors cursor-pointer"
-              title="点击重命名"
-            >
-              <span className="truncate max-w-[180px]">{notebookName || notebook?.name || ''}</span>
-              <Edit3 size={12} className="opacity-0 group-hover:opacity-100 text-rd-muted transition-opacity flex-shrink-0" />
-            </button>
-          )}
+          <span
+            className="truncate max-w-[180px] text-[13px] font-semibold text-rd-ink"
+            title={notebookName || notebook?.name || ''}
+          >
+            {notebookName || notebook?.name || ''}
+          </span>
           {conversation && (
             <span
               className="flex items-center gap-1 min-w-0 text-xs text-rd-muted"
-              title={`当前会话：${conversationTitle}`}
               data-testid="current-conversation-title"
             >
               <ChevronRight size={12} className="flex-shrink-0 text-rd-muted/70" />
-              <span className="truncate max-w-[200px] text-rd-ink-2 font-medium">{conversationTitle}</span>
+              {isEditingHeaderConv ? (
+                <input
+                  autoFocus
+                  value={headerConvTitle}
+                  onChange={(e) => setHeaderConvTitle(e.target.value)}
+                  onBlur={() => {
+                    if (skipHeaderRenameBlurRef.current) {
+                      skipHeaderRenameBlurRef.current = false;
+                      return;
+                    }
+                    void handleFinishRenameHeaderConv();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      skipHeaderRenameBlurRef.current = true;
+                      void handleFinishRenameHeaderConv();
+                    } else if (e.key === 'Escape') {
+                      skipHeaderRenameBlurRef.current = true;
+                      setEditingHeaderConvId(null);
+                    }
+                  }}
+                  className="min-w-0 w-[160px] text-xs font-medium text-rd-ink bg-transparent outline-none border-b border-rd-blue px-1 py-0.5"
+                  aria-label="重命名当前会话"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleStartRenameHeaderConv}
+                  className="group flex items-center gap-1 min-w-0 text-rd-ink-2 hover:text-rd-blue font-medium transition-colors cursor-pointer"
+                  title="点击重命名会话"
+                >
+                  <span className="truncate max-w-[200px]">{conversationTitle}</span>
+                  <Edit3 size={12} className="opacity-0 group-hover:opacity-100 text-rd-muted transition-opacity flex-shrink-0" />
+                </button>
+              )}
             </span>
           )}
         </div>
@@ -804,9 +835,6 @@ export default function ChatPanel({
           onSend={handleSend}
           onStop={handleStop}
           scopeLabel={`仅本笔记本 · ${selectedSources.length} 个来源`}
-          attachIcon
-          attachLabel="添加来源"
-          onAttach={() => emitEvidenceEvent({ type: 'locate', sourceId: undefined })}
           sendDisabled={llmConfigs.length === 0}
           sendDisabledReason={llmConfigs.length === 0 ? '未配置模型：请先到设置添加 LLM' : '请输入问题'}
           leading={

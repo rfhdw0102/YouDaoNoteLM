@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useNotebookStore } from '../stores/useNotebookStore';
-import { getErrorMessage } from '../utils/error';
 import SourcesPanel from '../components/notebook/SourcesPanel';
 import ChatPanel from '../components/notebook/ChatPanel';
 import NotesPanel from '../components/notebook/NotesPanel';
@@ -12,11 +11,8 @@ import StatePanel, { Skeleton } from '../components/ui/StatePanel';
 export default function NotebookPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { setCurrentNotebook, getCurrentNotebook, renameNotebook, fetchNotebooks, stopGeneration } = useNotebookStore();
+  const { setCurrentNotebook, getCurrentNotebook, fetchNotebooks, stopGeneration } = useNotebookStore();
 
-  const [editingName, setEditingName] = useState(false);
-  const [notebookName, setNotebookName] = useState('');
-  const [renameError, setRenameError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
@@ -56,25 +52,6 @@ export default function NotebookPage() {
   }, [stopGeneration]);
 
   const notebook = getCurrentNotebook();
-
-  useEffect(() => {
-    if (notebook) setNotebookName(notebook.name);
-  }, [notebook?.name]);
-
-  const handleFinishRename = async () => {
-    if (!notebook || !id) return;
-    if (notebookName.trim() && notebookName.trim() !== notebook.name) {
-      try {
-        await renameNotebook(id, notebookName.trim());
-        setRenameError('');
-      } catch (err: any) {
-        setRenameError(getErrorMessage(err, '重命名失败'));
-        setNotebookName(notebook.name);
-        return;
-      }
-    }
-    setEditingName(false);
-  };
 
   if (isLoading) {
     return (
@@ -120,11 +97,6 @@ export default function NotebookPage() {
         <div className="flex-1 min-w-0 overflow-hidden rounded-[16px] border border-rd-line bg-rd-sheet">
           <ChatPanel
             notebookName={notebook.name}
-            notebookNameInput={notebookName}
-            setNotebookNameInput={setNotebookName}
-            editingName={editingName}
-            setEditingName={setEditingName}
-            onFinishRename={handleFinishRename}
             onBackHome={() => navigate('/')}
           />
         </div>
@@ -132,17 +104,6 @@ export default function NotebookPage() {
           <NotesPanel />
         </ResizablePanel>
       </div>
-
-      {/* Rename error toast */}
-      <AnimatePresence>
-        {renameError && (
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-rd-danger-soft border border-rd-danger/25 text-sm text-rd-danger shadow-lg">
-            {renameError}
-            <button onClick={() => setRenameError('')} className="ml-3 text-rd-danger/60 hover:text-rd-danger cursor-pointer">✕</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </motion.div>
   );
 }
