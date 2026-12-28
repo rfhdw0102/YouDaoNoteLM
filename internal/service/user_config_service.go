@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	stderrors "errors"
 
 	"YoudaoNoteLm/internal/model/entity"
 	"YoudaoNoteLm/internal/repository"
@@ -524,6 +525,103 @@ func (s *userConfigService) DeleteRerankerConfig(id uint) error {
 	}
 	s.configSvc.ClearUserConfigCache(existing.UserID, "reranker")
 	return nil
+}
+
+// ===== 带归属校验的更新/删除 =====
+
+// getOwnedConfig 查找配置并校验归属：不存在返回 404，非本人返回 403。
+func (s *userConfigService) getOwnedConfig(userID, id uint) (*entity.UserConfig, error) {
+	existing, err := s.configRepo.FindByID(id)
+	if err != nil {
+		var be *bizerrors.BizError
+		if stderrors.As(err, &be) && be.Code == bizerrors.CodeNotFound {
+			return nil, bizerrors.ErrNotFound
+		}
+		if err == bizerrors.ErrNotFound {
+			return nil, bizerrors.ErrNotFound
+		}
+		return nil, err
+	}
+	if existing == nil {
+		return nil, bizerrors.ErrNotFound
+	}
+	if existing.UserID != userID {
+		return nil, bizerrors.New(bizerrors.CodeForbidden, "无权操作此配置")
+	}
+	return existing, nil
+}
+
+func (s *userConfigService) updateConfigForUser(userID, id uint, config *entity.UserConfig, configType string) error {
+	existing, err := s.getOwnedConfig(userID, id)
+	if err != nil {
+		return err
+	}
+	config.ID = id
+	config.UserID = existing.UserID
+	config.ConfigType = configType
+	config.CreatedAt = existing.CreatedAt
+	config.UpdatedAt = existing.UpdatedAt
+	if config.ExtraConfig == "" {
+		config.ExtraConfig = "{}"
+	}
+	// 加密 API Key
+	if config.APIKey != "" {
+		encrypted, err := utils.Encrypt(config.APIKey, s.encryptionKey)
+		if err != nil {
+			logger.Error("加密 API Key 失败", zap.Error(err))
+			return err
+		}
+		config.APIKey = encrypted
+	}
+	if err := s.configRepo.Update(config); err != nil {
+		return err
+	}
+	s.configSvc.ClearUserConfigCache(existing.UserID, configType)
+	return nil
+}
+
+func (s *userConfigService) deleteConfigForUser(userID, id uint, configType string) error {
+	existing, err := s.getOwnedConfig(userID, id)
+	if err != nil {
+		return err
+	}
+	if err := s.configRepo.Delete(id); err != nil {
+		return err
+	}
+	s.configSvc.ClearUserConfigCache(existing.UserID, configType)
+	return nil
+}
+
+func (s *userConfigService) UpdateSearchConfigForUser(userID uint, id uint, config *entity.UserConfig) error {
+	return s.updateConfigForUser(userID, id, config, "search")
+}
+
+func (s *userConfigService) DeleteSearchConfigForUser(userID uint, id uint) error {
+	return s.deleteConfigForUser(userID, id, "search")
+}
+
+func (s *userConfigService) UpdateASRConfigForUser(userID uint, id uint, config *entity.UserConfig) error {
+	return s.updateConfigForUser(userID, id, config, "asr")
+}
+
+func (s *userConfigService) DeleteASRConfigForUser(userID uint, id uint) error {
+	return s.deleteConfigForUser(userID, id, "asr")
+}
+
+func (s *userConfigService) UpdateEmbeddingConfigForUser(userID uint, id uint, config *entity.UserConfig) error {
+	return s.updateConfigForUser(userID, id, config, "embedding")
+}
+
+func (s *userConfigService) DeleteEmbeddingConfigForUser(userID uint, id uint) error {
+	return s.deleteConfigForUser(userID, id, "embedding")
+}
+
+func (s *userConfigService) UpdateRerankerConfigForUser(userID uint, id uint, config *entity.UserConfig) error {
+	return s.updateConfigForUser(userID, id, config, "reranker")
+}
+
+func (s *userConfigService) DeleteRerankerConfigForUser(userID uint, id uint) error {
+	return s.deleteConfigForUser(userID, id, "reranker")
 }
 
 // GetActiveConfig 获取当前生效的配置（用户配置 > 系统配置）

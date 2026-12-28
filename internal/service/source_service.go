@@ -1,11 +1,12 @@
 package service
 
 import (
-	"YoudaoNoteLm/internal/rag"
-	"YoudaoNoteLm/internal/service/external/storage"
 	"context"
+	stderrors "errors"
 	"time"
 
+	"YoudaoNoteLm/internal/rag"
+	"YoudaoNoteLm/internal/service/external/storage"
 	"YoudaoNoteLm/internal/model/dto/response"
 	"YoudaoNoteLm/internal/model/entity"
 	"YoudaoNoteLm/internal/repository"
@@ -366,6 +367,260 @@ func (s *sourceService) CreateFromNote(userID, notebookID uint, title, content s
 	}
 
 	return toSourceResponse(source), nil
+}
+
+// ===== 带归属校验的读取/操作 =====
+
+// getOwnedSource 查找源并校验归属：不存在返回 404，非本人返回 403。
+func (s *sourceService) getOwnedSource(userID, id uint) (*entity.Source, error) {
+	source, err := s.sourceRepo.FindByID(id)
+	if err != nil {
+		var be *bizerrors.BizError
+		if stderrors.As(err, &be) && be.Code == bizerrors.CodeNotFound {
+			return nil, bizerrors.ErrNotFound
+		}
+		if err == bizerrors.ErrNotFound {
+			return nil, bizerrors.ErrNotFound
+		}
+		return nil, err
+	}
+	if source == nil {
+		return nil, bizerrors.ErrNotFound
+	}
+	if source.UserID != userID {
+		return nil, bizerrors.New(bizerrors.CodeForbidden, "无权操作此资源")
+	}
+	return source, nil
+}
+
+func (s *sourceService) GetByIDForUser(userID, id uint) (*entity.Source, error) {
+	source, err := s.getOwnedSource(userID, id)
+	if err != nil {
+		return nil, err
+	}
+	return source, nil
+}
+
+func (s *sourceService) RenameForUser(userID, id uint, name string) error {
+	source, err := s.getOwnedSource(userID, id)
+	if err != nil {
+		return err
+	}
+	source.Name = name
+	return s.sourceRepo.Update(source)
+}
+
+func (s *sourceService) DeleteForUser(userID, id uint) error {
+	source, err := s.getOwnedSource(userID, id)
+	if err != nil {
+		return err
+	}
+
+	// 删除向量库中的向量数据
+	if s.ingestionSvc != nil && source.Vectorized {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := s.ingestionSvc.DeleteSource(ctx, source.UserID, id); err != nil {
+			logger.Error("删除源向量数据失败",
+				zap.Uint("source_id", id),
+				zap.Error(err),
+			)
+			// 向量删除失败不阻塞主流程，记录日志继续
+		}
+	}
+
+	// 删除摘要缓存
+	if s.summaryCache != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.summaryCache.Delete(ctx, id); err != nil {
+			logger.Warn("删除摘要缓存失败",
+				zap.Uint("source_id", id),
+				zap.Error(err),
+			)
+		}
+	}
+
+	return s.sourceRepo.Delete(id)
+}
+
+func (s *sourceService) BatchDeleteForUser(userID uint, ids []uint) error {
+	if len(ids) == 0 {
+		return nil
+	}
+
+	// 整体归属/存在性预检：任何一条非本人 → 403；全部不存在 → 404；零副作用
+	foundAny := false
+	for _, id := range ids {
+		source, err := s.sourceRepo.FindByID(id)
+		if err != nil {
+			var be *bizerrors.BizError
+			if stderrors.As(err, &be) && be.Code == bizerrors.CodeNotFound {
+				continue
+			}
+			if err == bizerrors.ErrNotFound {
+				continue
+			}
+			return err
+		}
+		if source == nil {
+			continue
+		}
+		foundAny = true
+		if source.UserID != userID {
+			return bizerrors.New(bizerrors.CodeForbidden, "无权操作此资源")
+		}
+	}
+	if !foundAny {
+		return bizerrors.New(bizerrors.CodeNotFound, "资源不存在")
+	}
+
+	// 预检通过，逐条删除向量数据（均为本人资源）
+	if s.ingestionSvc != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		for _, id := range ids {
+			source, err := s.sourceRepo.FindByID(id)
+			if err != nil || source == nil {
+				continue
+			}
+			if source.Vectorized {
+				if err := s.ingestionSvc.DeleteSource(ctx, source.UserID, id); err != nil {
+					logger.Error("批量删除时删除源向量数据失败",
+						zap.Uint("source_id", id),
+						zap.Error(err),
+					)
+				}
+			}
+		}
+	}
+
+	// 批量删除摘要缓存
+	if s.summaryCache != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.summaryCache.BatchDelete(ctx, ids); err != nil {
+			logger.Warn("批量删除摘要缓存失败",
+				zap.Uints("source_ids", ids),
+				zap.Error(err),
+			)
+		}
+	}
+
+	return s.sourceRepo.BatchDelete(ids)
+}
+
+func (s *sourceService) GetContentForUser(userID, id uint) (string, error) {
+	source, err := s.getOwnedSource(userID, id)
+	if err != nil {
+		return "", err
+	}
+	return source.MarkdownContent, nil
+}
+
+func (s *sourceService) GetOriginalContentForUser(userID, id uint) (string, string, error) {
+	source, err := s.getOwnedSource(userID, id)
+	if err != nil {
+		return "", "", err
+	}
+
+	switch source.Type {
+	case "file":
+		return source.MarkdownContent, source.MimeType, nil
+	case "url":
+		return source.OriginalURL, "url", nil
+	case "audio":
+		return source.MarkdownContent, "audio_transcript", nil
+	case "note", "youdao":
+		return source.MarkdownContent, "raw_markdown", nil
+	default:
+		return "", "", bizerrors.New(bizerrors.CodeBadRequest, "该类型不支持查看原格式")
+	}
+}
+
+func (s *sourceService) GetDownloadURLForUser(userID, id uint) (string, error) {
+	source, err := s.getOwnedSource(userID, id)
+	if err != nil {
+		return "", err
+	}
+	if source.FilePath == "" {
+		return "", bizerrors.New(bizerrors.CodeBadRequest, "该来源没有可下载的文件")
+	}
+
+	if minioStorage, ok := s.storage.(interface {
+		GetPresignedURL(filePath string, expiry time.Duration) (string, error)
+	}); ok {
+		url, err := minioStorage.GetPresignedURL(source.FilePath, 10*time.Minute)
+		if err != nil {
+			return "", bizerrors.NewWithErr(bizerrors.CodeInternalServiceError, "生成下载链接失败", err)
+		}
+		return url, nil
+	}
+
+	return "", bizerrors.New(bizerrors.CodeInternalServiceError, "存储服务不支持生成下载链接")
+}
+
+func (s *sourceService) ReimportSelectedForUser(userID uint, sourceIDs []uint) (int, error) {
+	if len(sourceIDs) == 0 {
+		return 0, nil
+	}
+
+	// 先做归属与存在性校验
+	for _, id := range sourceIDs {
+		if _, err := s.getOwnedSource(userID, id); err != nil {
+			return 0, err
+		}
+	}
+
+	if s.ingestionSvc == nil {
+		return 0, bizerrors.New(bizerrors.CodeInternalServiceError, "向量入库服务未初始化")
+	}
+
+	// 验证未向量化
+	for _, id := range sourceIDs {
+		source, err := s.sourceRepo.FindByID(id)
+		if err != nil {
+			return 0, err
+		}
+		if source == nil {
+			return 0, bizerrors.New(bizerrors.CodeNotFound, "资料不存在")
+		}
+		if source.Vectorized {
+			return 0, bizerrors.New(bizerrors.CodeBadRequest, "资料已入库，无需重复导入")
+		}
+	}
+
+	// 批量入库
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	ingestErr := s.ingestionSvc.Ingest(ctx, sourceIDs)
+
+	// 统计实际成功导入的数量
+	successCount := 0
+	for _, id := range sourceIDs {
+		updated, err := s.sourceRepo.FindByID(id)
+		if err == nil && updated != nil && updated.Vectorized {
+			successCount++
+		}
+	}
+
+	if ingestErr != nil {
+		logger.Warn("批量重新入库部分失败",
+			zap.Uint("user_id", userID),
+			zap.Int("total", len(sourceIDs)),
+			zap.Int("success", successCount),
+			zap.Error(ingestErr),
+		)
+	}
+
+	logger.Info("批量重新入库完成",
+		zap.Uint("user_id", userID),
+		zap.Int("total", len(sourceIDs)),
+		zap.Int("success", successCount),
+	)
+
+	return successCount, nil
 }
 
 // DeleteByNoteAndNotebook 根据笔记标题和笔记本ID删除来源
