@@ -43,6 +43,10 @@ func SuccessWithMessage(c *gin.Context, message string, data interface{}) {
 // sanitizeResponseMessage 统一清洗错误出口 message，确保非空且为安全中文可读文案
 func sanitizeResponseMessage(code int, message string) string {
 	msg := errors.SanitizeUserMessage(message)
+	// 原始技术错误/上游脏文本经清洗发生替换时，对外 Error 统一返回安全兜底中文文案
+	if msg != message && strings.TrimSpace(message) != "" {
+		return safeUnavailableMessage
+	}
 	if msg == "" {
 		if code == errors.CodeInternalError || code == errors.CodeServiceUnavailable || code == errors.CodeInternalServiceError {
 			return safeUnavailableMessage
@@ -130,7 +134,7 @@ func NotFound(c *gin.Context, message string) {
 
 // InternalError 500 错误
 func InternalError(c *gin.Context, message string) {
-	Error(c, errors.CodeInternalError, errors.SanitizeUserMessage(message))
+	Error(c, errors.CodeInternalError, message)
 }
 
 // PageRequest 分页请求参数

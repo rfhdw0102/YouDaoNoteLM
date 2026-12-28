@@ -190,7 +190,8 @@ func (s *ingestionService) IngestSingle(ctx context.Context, sourceID uint) erro
 // ragIngestUserMessage 生成入库失败的纯中文可读文案（不拼接原始 err.Error()）
 func ragIngestUserMessage(err error) string {
 	ce := bizerrors.Classify(err)
-	if ce.Kind == bizerrors.KindUnknown {
+	// KindUnknown 或泛化“服务暂时不可用”兜底统一用入库阶段中文兜底文案，其它明确分类沿用分类文案
+	if ce.Kind == bizerrors.KindUnknown || ce.Kind == bizerrors.KindUnavailable || ce.Message == "服务暂时不可用，请稍后重试" {
 		return "文档入库失败，请稍后重试"
 	}
 	return "入库失败：" + ce.Message
