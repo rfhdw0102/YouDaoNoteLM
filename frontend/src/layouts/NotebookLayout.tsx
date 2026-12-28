@@ -1,7 +1,7 @@
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  BookOpen, Settings, User, LogOut, Sun, Moon, Shield, Search, Bell,
+  BookOpen, Settings, User, LogOut, Sun, Moon, Shield, Search,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -127,13 +127,6 @@ export default function NotebookLayout() {
             aria-label="切换主题"
           >
             {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-          </button>
-          <button
-            className="w-[34px] h-[34px] rounded-lg flex items-center justify-center text-rd-ink-2 hover:bg-rd-hover hover:text-rd-ink transition-colors cursor-pointer"
-            title="通知"
-            aria-label="通知"
-          >
-            <Bell size={17} />
           </button>
 
           <div className="relative">
