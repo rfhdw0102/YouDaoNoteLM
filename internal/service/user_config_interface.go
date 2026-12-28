@@ -34,6 +34,16 @@ type UserConfigService interface {
 	UpdateRerankerConfig(id uint, config *entity.UserConfig) error
 	DeleteRerankerConfig(id uint) error
 
+	// 带归属校验的更新/删除（越权 403、不存在 404）
+	UpdateSearchConfigForUser(userID uint, id uint, config *entity.UserConfig) error
+	DeleteSearchConfigForUser(userID uint, id uint) error
+	UpdateASRConfigForUser(userID uint, id uint, config *entity.UserConfig) error
+	DeleteASRConfigForUser(userID uint, id uint) error
+	UpdateEmbeddingConfigForUser(userID uint, id uint, config *entity.UserConfig) error
+	DeleteEmbeddingConfigForUser(userID uint, id uint) error
+	UpdateRerankerConfigForUser(userID uint, id uint, config *entity.UserConfig) error
+	DeleteRerankerConfigForUser(userID uint, id uint) error
+
 	// 获取当前生效的配置（用户配置 > 系统配置 > 默认值）
 	GetActiveConfig(userID uint, configType string) (*entity.UserConfig, error)
 

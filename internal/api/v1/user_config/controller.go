@@ -238,7 +238,8 @@ func (ctrl *Controller) UpdateSearchConfig(c *gin.Context) {
 		return
 	}
 
-	if err := ctrl.configService.UpdateSearchConfig(uint(id), config); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.configService.UpdateSearchConfigForUser(userID, uint(id), config); err != nil {
 		response.BizError(c, err)
 		return
 	}
@@ -251,7 +252,8 @@ func (ctrl *Controller) DeleteSearchConfig(c *gin.Context) {
 		response.BadRequest(c, "无效的配置ID")
 		return
 	}
-	if err := ctrl.configService.DeleteSearchConfig(uint(id)); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.configService.DeleteSearchConfigForUser(userID, uint(id)); err != nil {
 		response.BizError(c, err)
 		return
 	}
@@ -323,7 +325,8 @@ func (ctrl *Controller) UpdateASRConfig(c *gin.Context) {
 		return
 	}
 
-	if err := ctrl.configService.UpdateASRConfig(uint(id), config); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.configService.UpdateASRConfigForUser(userID, uint(id), config); err != nil {
 		response.BizError(c, err)
 		return
 	}
@@ -336,7 +339,8 @@ func (ctrl *Controller) DeleteASRConfig(c *gin.Context) {
 		response.BadRequest(c, "无效的配置ID")
 		return
 	}
-	if err := ctrl.configService.DeleteASRConfig(uint(id)); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.configService.DeleteASRConfigForUser(userID, uint(id)); err != nil {
 		response.BizError(c, err)
 		return
 	}
@@ -468,7 +472,8 @@ func (ctrl *Controller) UpdateEmbeddingConfig(c *gin.Context) {
 		return
 	}
 
-	if err := ctrl.configService.UpdateEmbeddingConfig(uint(id), config); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.configService.UpdateEmbeddingConfigForUser(userID, uint(id), config); err != nil {
 		response.BizError(c, err)
 		return
 	}
@@ -481,7 +486,8 @@ func (ctrl *Controller) DeleteEmbeddingConfig(c *gin.Context) {
 		response.BadRequest(c, "无效的配置ID")
 		return
 	}
-	if err := ctrl.configService.DeleteEmbeddingConfig(uint(id)); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.configService.DeleteEmbeddingConfigForUser(userID, uint(id)); err != nil {
 		response.BizError(c, err)
 		return
 	}
@@ -497,7 +503,13 @@ func (ctrl *Controller) DeleteEmbeddingAndCollection(c *gin.Context) {
 		return
 	}
 
-	// 1. 删除用户的 Qdrant Collection
+	// 1. 先校验归属并删除 Embedding 配置（越权/不存在时不得产生任何副作用）
+	if err := ctrl.configService.DeleteEmbeddingConfigForUser(userID, uint(id)); err != nil {
+		response.BizError(c, err)
+		return
+	}
+
+	// 2. 归属校验通过后再删除用户的 Qdrant Collection
 	if ctrl.ingestionService != nil {
 		if err := ctrl.ingestionService.DropUserCollection(c.Request.Context(), userID); err != nil {
 			// 记录错误但不阻止删除配置
@@ -506,12 +518,6 @@ func (ctrl *Controller) DeleteEmbeddingAndCollection(c *gin.Context) {
 				zap.Error(err),
 			)
 		}
-	}
-
-	// 2. 删除 Embedding 配置
-	if err := ctrl.configService.DeleteEmbeddingConfig(uint(id)); err != nil {
-		response.BizError(c, err)
-		return
 	}
 
 	response.SuccessWithMessage(c, "删除成功，知识库数据已清除", nil)
@@ -584,7 +590,8 @@ func (ctrl *Controller) UpdateRerankerConfig(c *gin.Context) {
 		return
 	}
 
-	if err := ctrl.configService.UpdateRerankerConfig(uint(id), config); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.configService.UpdateRerankerConfigForUser(userID, uint(id), config); err != nil {
 		response.BizError(c, err)
 		return
 	}
@@ -597,7 +604,8 @@ func (ctrl *Controller) DeleteRerankerConfig(c *gin.Context) {
 		response.BadRequest(c, "无效的配置ID")
 		return
 	}
-	if err := ctrl.configService.DeleteRerankerConfig(uint(id)); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.configService.DeleteRerankerConfigForUser(userID, uint(id)); err != nil {
 		response.BizError(c, err)
 		return
 	}

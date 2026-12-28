@@ -58,8 +58,9 @@ func (ctrl *Controller) GetByID(c *gin.Context) {
 		return
 	}
 	id := uint(id64)
+	userID := middleware.GetUserID(c)
 
-	source, err := ctrl.sourceService.GetByID(id)
+	source, err := ctrl.sourceService.GetByIDForUser(userID, id)
 	if err != nil {
 		response.BizError(c, err)
 		return
@@ -85,7 +86,8 @@ func (ctrl *Controller) Rename(c *gin.Context) {
 		return
 	}
 
-	if err := ctrl.sourceService.Rename(id, req.Name); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.sourceService.RenameForUser(userID, id, req.Name); err != nil {
 		response.BizError(c, err)
 		return
 	}
@@ -102,7 +104,8 @@ func (ctrl *Controller) Delete(c *gin.Context) {
 	}
 	id := uint(id64)
 
-	if err := ctrl.sourceService.Delete(id); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.sourceService.DeleteForUser(userID, id); err != nil {
 		response.BizError(c, err)
 		return
 	}
@@ -118,7 +121,8 @@ func (ctrl *Controller) BatchDelete(c *gin.Context) {
 		return
 	}
 
-	if err := ctrl.sourceService.BatchDelete(req.IDs); err != nil {
+	userID := middleware.GetUserID(c)
+	if err := ctrl.sourceService.BatchDeleteForUser(userID, req.IDs); err != nil {
 		response.BizError(c, err)
 		return
 	}
@@ -154,7 +158,8 @@ func (ctrl *Controller) GetContent(c *gin.Context) {
 	}
 	id := uint(id64)
 
-	content, err := ctrl.sourceService.GetContent(id)
+	userID := middleware.GetUserID(c)
+	content, err := ctrl.sourceService.GetContentForUser(userID, id)
 	if err != nil {
 		response.BizError(c, err)
 		return
@@ -172,7 +177,8 @@ func (ctrl *Controller) GetOriginal(c *gin.Context) {
 	}
 	id := uint(id64)
 
-	content, contentType, err := ctrl.sourceService.GetOriginalContent(id)
+	userID := middleware.GetUserID(c)
+	content, contentType, err := ctrl.sourceService.GetOriginalContentForUser(userID, id)
 	if err != nil {
 		response.BizError(c, err)
 		return
@@ -193,7 +199,8 @@ func (ctrl *Controller) GetDownloadURL(c *gin.Context) {
 	}
 	id := uint(id64)
 
-	url, err := ctrl.sourceService.GetDownloadURL(id)
+	userID := middleware.GetUserID(c)
+	url, err := ctrl.sourceService.GetDownloadURLForUser(userID, id)
 	if err != nil {
 		response.BizError(c, err)
 		return
@@ -225,7 +232,8 @@ func (ctrl *Controller) ReimportSelected(c *gin.Context) {
 		return
 	}
 
-	count, err := ctrl.sourceService.ReimportSelected(req.SourceIDs)
+	userID := middleware.GetUserID(c)
+	count, err := ctrl.sourceService.ReimportSelectedForUser(userID, req.SourceIDs)
 	if err != nil {
 		response.BizError(c, err)
 		return

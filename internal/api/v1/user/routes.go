@@ -16,6 +16,6 @@ func (ctrl *Controller) RegisterRoutes(r *gin.RouterGroup, statusCheck gin.Handl
 		userGroup.POST("/avatar", ctrl.UploadAvatar)
 		userGroup.POST("/password", ctrl.ChangePassword)
 		userGroup.DELETE("/account", ctrl.DeleteAccount)
-		userGroup.GET("/list", ctrl.ListUsers)
+		userGroup.GET("/list", middleware.RequireAdmin(), ctrl.ListUsers)
 	}
 }
