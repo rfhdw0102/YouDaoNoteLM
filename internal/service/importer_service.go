@@ -49,11 +49,22 @@ type importerService struct {
 	storage      storage.FileStorage
 	sourceRepo   repository.SourceRepository
 	importCache  *cache.ImportTaskCache
-	previewCache *cache.AudioPreviewCache
+	previewCache AudioPreviewStore
 	ingestionSvc rag.IngestionService
 	structurer   MarkdownStructurer // LLM 结构化服务
 	summaryCache *cache.SourceSummaryCache
 	cancelFuncs  sync.Map // taskID -> context.CancelFunc，用于中止运行中的任务
+	// convertAudioFn 音频转换函数（默认使用 convertAudioWithFFMPEG），便于注入替换
+	convertAudioFn func(filePath, ext string) (string, error)
+}
+
+// AudioPreviewStore 音频预览缓存存储接口（*cache.AudioPreviewCache 天然满足）
+type AudioPreviewStore interface {
+	Save(ctx context.Context, preview *cache.AudioPreview) error
+	Get(ctx context.Context, previewID string) (*cache.AudioPreview, error)
+	UpdateStatus(ctx context.Context, previewID string, status string) error
+	Delete(ctx context.Context, previewID string) error
+	Exists(ctx context.Context, previewID string) (bool, error)
 }
 
 // NewImporterService 创建导入服务
@@ -63,7 +74,7 @@ func NewImporterService(
 	storage storage.FileStorage,
 	sourceRepo repository.SourceRepository,
 	importCache *cache.ImportTaskCache,
-	previewCache *cache.AudioPreviewCache,
+	previewCache AudioPreviewStore,
 	ingestionSvc rag.IngestionService,
 	structurer MarkdownStructurer,
 	summaryCache *cache.SourceSummaryCache,
@@ -326,7 +337,11 @@ func (s *importerService) doAudioTranscribe(previewID string, userID uint, file 
 
 	// 使用 ffmpeg 流式转换为 16kHz 单声道 WAV（内存占用低，支持各种格式）
 	asrFilePath := filePath
-	convertedPath, convertErr := s.convertAudioWithFFMPEG(filePath, ext)
+	convertFn := s.convertAudioFn
+	if convertFn == nil {
+		convertFn = s.convertAudioWithFFMPEG
+	}
+	convertedPath, convertErr := convertFn(filePath, ext)
 	if convertErr != nil {
 		logger.Warn("ffmpeg音频转换失败，使用原始文件",
 			zap.String("file", filePath),
@@ -334,6 +349,18 @@ func (s *importerService) doAudioTranscribe(previewID string, userID uint, file 
 		)
 	} else {
 		asrFilePath = convertedPath
+		// 临时 wav 用完即删：所有退出路径（成功/ASR 失败/获取 ASR 失败/缓存更新失败）都会执行；
+		// 仅删除转换产物，绝不删除原始上传文件
+		if s.storage != nil {
+			defer func() {
+				if err := s.storage.Delete(convertedPath); err != nil {
+					logger.Warn("删除 ASR 临时音频失败",
+						zap.String("path", convertedPath),
+						zap.Error(err),
+					)
+				}
+			}()
+		}
 		logger.Info("音频已通过ffmpeg转换为16kHz单声道WAV",
 			zap.String("original", filePath),
 			zap.String("converted", asrFilePath),
@@ -655,8 +682,8 @@ func (s *importerService) convertAudioWithFFMPEG(filePath, ext string) (string, 
 		return "", fmt.Errorf("读取转换后文件失败: %w", err)
 	}
 
-	// 4. 上传到 MinIO
-	convertedPath := filePath[:len(filePath)-len(filepath.Ext(filePath))] + "_16k.wav"
+	// 4. 上传到 MinIO（临时对象，用完即删）
+	convertedPath := storage.GenerateTempASRObjectKey()
 	if err := s.storage.UploadBytes(convertedPath, convertedData, "audio/wav"); err != nil {
 		return "", fmt.Errorf("上传转换后音频失败: %w", err)
 	}

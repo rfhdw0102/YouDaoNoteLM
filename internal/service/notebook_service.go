@@ -11,6 +11,7 @@ import (
 	"YoudaoNoteLm/internal/model/entity"
 	"YoudaoNoteLm/internal/rag"
 	"YoudaoNoteLm/internal/repository"
+	"YoudaoNoteLm/internal/service/external/storage"
 	"YoudaoNoteLm/pkg/cache"
 	bizerrors "YoudaoNoteLm/pkg/errors"
 	"YoudaoNoteLm/pkg/logger"
@@ -25,6 +26,7 @@ type notebookService struct {
 	ingestionSvc     rag.IngestionService
 	chatCache        *cache.ChatCache
 	summaryCache     *cache.SourceSummaryCache
+	cleanup          *sourceCleaner
 }
 
 // NewNotebookService 创建笔记本服务
@@ -36,7 +38,12 @@ func NewNotebookService(
 	ingestionSvc rag.IngestionService,
 	chatCache *cache.ChatCache,
 	summaryCache *cache.SourceSummaryCache,
+	parentRepo ...repository.ParentBlockRepository,
 ) NotebookService {
+	var parent repository.ParentBlockRepository
+	if len(parentRepo) > 0 {
+		parent = parentRepo[0]
+	}
 	return &notebookService{
 		notebookRepo:     notebookRepo,
 		sourceRepo:       sourceRepo,
@@ -45,6 +52,7 @@ func NewNotebookService(
 		ingestionSvc:     ingestionSvc,
 		chatCache:        chatCache,
 		summaryCache:     summaryCache,
+		cleanup:          newSourceCleaner(sourceRepo, parent, resolveSharedFileStorage(), ingestionSvc, summaryCache),
 	}
 }
 
@@ -133,54 +141,66 @@ func (s *notebookService) Delete(userID, notebookID uint) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	// 删除该笔记本下所有 source 的向量和 parent_blocks
-	if s.ingestionSvc != nil && s.sourceRepo != nil {
-		s.deleteNotebookVectors(ctx, userID, notebookID)
+	cleaner := s.cleanupWithStorage()
+
+	// 先分页取全量 source；拉取失败直接返回错误，此前不得产生任何删除副作用
+	all := make([]*entity.Source, 0)
+	offset := 0
+	for {
+		page, _, err := s.sourceRepo.ListByNotebook(userID, notebookID, "", offset, sourceCleanupPageSize)
+		if err != nil {
+			logger.Error("查询笔记本关联的 source 失败",
+				zap.Uint("notebook_id", notebookID),
+				zap.Error(err),
+			)
+			return err
+		}
+		all = append(all, page...)
+		if len(page) < sourceCleanupPageSize {
+			break
+		}
+		offset += len(page)
 	}
+
+	// 逐 source 前置清理（向量删除 + parent_blocks）
+	cleaner.cleanupPreSteps(ctx, all)
+
+	// 清理该笔记本下所有 source 的摘要缓存
+	cleaner.cleanupSummaryBatch(ctx, all)
 
 	// 清理关联会话的 Redis 缓存和消息
 	if s.conversationRepo != nil && s.chatCache != nil {
 		s.cleanupNotebookConversations(ctx, notebookID)
 	}
 
-	// 清理该笔记本下所有 source 的摘要缓存
-	if s.summaryCache != nil {
-		s.cleanupNotebookSourceSummaries(ctx, userID, notebookID)
-	}
-
-	// 软删除该笔记本下所有 source（软删除不触发 CASCADE）
-	if err := s.sourceRepo.DeleteByNotebookID(notebookID); err != nil {
-		logger.Error("删除笔记本关联的 source 失败",
-			zap.Uint("notebook_id", notebookID),
-			zap.Error(err),
-		)
-	}
+	// 软删除该笔记本下所有 source 并做对象清理（软删除失败不删对象，但继续删 notebook）
+	_ = cleaner.deleteAndCleanupObjectsByNotebook(notebookID, all)
 
 	return s.notebookRepo.Delete(notebookID)
 }
 
-// deleteNotebookVectors 删除笔记本下所有 source 的向量数据和 parent_blocks
-func (s *notebookService) deleteNotebookVectors(ctx context.Context, userID, notebookID uint) {
-	// 查询该笔记本下所有 source
-	sources, _, err := s.sourceRepo.ListByNotebook(userID, notebookID, "", 0, 10000)
-	if err != nil {
-		logger.Error("查询笔记本关联的 source 失败",
-			zap.Uint("notebook_id", notebookID),
-			zap.Error(err),
-		)
+// SetStorage 注入文件存储（用于删除笔记本时按引用计数清理 MinIO 原文件）
+func (s *notebookService) SetStorage(fs storage.FileStorage) {
+	if s.cleanup == nil {
+		s.cleanup = newSourceCleaner(s.sourceRepo, nil, fs, s.ingestionSvc, s.summaryCache)
 		return
 	}
+	s.cleanup.storage = fs
+}
 
-	// 逐个删除向量数据和 parent_blocks
-	for _, source := range sources {
-		if err := s.ingestionSvc.DeleteSource(ctx, userID, source.ID); err != nil {
-			logger.Error("删除笔记本关联的源数据失败",
-				zap.Uint("notebook_id", notebookID),
-				zap.Uint("source_id", source.ID),
-				zap.Error(err),
-			)
+// cleanupWithStorage 返回带文件存储的清理器（未显式注入时回退到服务层共享存储）
+func (s *notebookService) cleanupWithStorage() *sourceCleaner {
+	if s.cleanup == nil {
+		return newSourceCleaner(s.sourceRepo, nil, resolveSharedFileStorage(), s.ingestionSvc, s.summaryCache)
+	}
+	if s.cleanup.storage == nil {
+		if fs := resolveSharedFileStorage(); fs != nil {
+			cp := *s.cleanup
+			cp.storage = fs
+			return &cp
 		}
 	}
+	return s.cleanup
 }
 
 // cleanupNotebookConversations 清理笔记本下所有会话的 Redis 缓存和消息
@@ -218,43 +238,6 @@ func (s *notebookService) cleanupNotebookConversations(ctx context.Context, note
 		logger.Error("删除笔记本关联的会话失败",
 			zap.Uint("notebook_id", notebookID),
 			zap.Error(err),
-		)
-	}
-}
-
-// cleanupNotebookSourceSummaries 清理笔记本下所有 source 的摘要缓存
-func (s *notebookService) cleanupNotebookSourceSummaries(ctx context.Context, userID, notebookID uint) {
-	// 查询该笔记本下所有 source
-	sources, _, err := s.sourceRepo.ListByNotebook(userID, notebookID, "", 0, 10000)
-	if err != nil {
-		logger.Error("查询笔记本关联的 source 失败（用于清理摘要缓存）",
-			zap.Uint("notebook_id", notebookID),
-			zap.Error(err),
-		)
-		return
-	}
-
-	if len(sources) == 0 {
-		return
-	}
-
-	// 收集所有 sourceID
-	sourceIDs := make([]uint, len(sources))
-	for i, source := range sources {
-		sourceIDs[i] = source.ID
-	}
-
-	// 批量删除摘要缓存
-	if err := s.summaryCache.BatchDelete(ctx, sourceIDs); err != nil {
-		logger.Warn("批量删除摘要缓存失败",
-			zap.Uint("notebook_id", notebookID),
-			zap.Int("count", len(sourceIDs)),
-			zap.Error(err),
-		)
-	} else {
-		logger.Info("已清理笔记本关联的摘要缓存",
-			zap.Uint("notebook_id", notebookID),
-			zap.Int("count", len(sourceIDs)),
 		)
 	}
 }
