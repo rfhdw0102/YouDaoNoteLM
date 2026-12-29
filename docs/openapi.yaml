@@ -1869,6 +1869,7 @@ paths:
       - 0
       - 400
       - 401
+      - 409
       - 40005
       - 40009
       - 40040
@@ -1893,6 +1894,7 @@ paths:
           - 0
           - 400
           - 401
+          - 409
           - 40005
           - 40009
           - 40040
@@ -5331,6 +5333,13 @@ components:
           type: string
         status:
           type: string
+          enum:
+          - pending
+          - processing
+          - ready
+          - confirming
+          - confirmed
+          - failed
         error_msg:
           type: string
         expires_at:

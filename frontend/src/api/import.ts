@@ -16,7 +16,7 @@ export interface AudioPreviewStatusData {
   file_path: string;
   file_size: number;
   transcribed_text: string;
-  status: 'pending' | 'processing' | 'ready' | 'failed' | 'confirmed';
+  status: 'pending' | 'processing' | 'ready' | 'confirming' | 'failed' | 'confirmed';
   error_msg: string;
   expires_at: number;
 }
