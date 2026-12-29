@@ -38,12 +38,9 @@ func NewNotebookService(
 	ingestionSvc rag.IngestionService,
 	chatCache *cache.ChatCache,
 	summaryCache *cache.SourceSummaryCache,
-	parentRepo ...repository.ParentBlockRepository,
+	parentRepo repository.ParentBlockRepository,
+	fileStorage storage.FileStorage,
 ) NotebookService {
-	var parent repository.ParentBlockRepository
-	if len(parentRepo) > 0 {
-		parent = parentRepo[0]
-	}
 	return &notebookService{
 		notebookRepo:     notebookRepo,
 		sourceRepo:       sourceRepo,
@@ -52,7 +49,7 @@ func NewNotebookService(
 		ingestionSvc:     ingestionSvc,
 		chatCache:        chatCache,
 		summaryCache:     summaryCache,
-		cleanup:          newSourceCleaner(sourceRepo, parent, resolveSharedFileStorage(), ingestionSvc, summaryCache),
+		cleanup:          newSourceCleaner(sourceRepo, parentRepo, fileStorage, ingestionSvc, summaryCache),
 	}
 }
 
@@ -141,8 +138,6 @@ func (s *notebookService) Delete(userID, notebookID uint) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	cleaner := s.cleanupWithStorage()
-
 	// 先分页取全量 source；拉取失败直接返回错误，此前不得产生任何删除副作用
 	all := make([]*entity.Source, 0)
 	offset := 0
@@ -163,10 +158,10 @@ func (s *notebookService) Delete(userID, notebookID uint) error {
 	}
 
 	// 逐 source 前置清理（向量删除 + parent_blocks）
-	cleaner.cleanupPreSteps(ctx, all)
+	s.cleanup.cleanupPreSteps(ctx, all)
 
 	// 清理该笔记本下所有 source 的摘要缓存
-	cleaner.cleanupSummaryBatch(ctx, all)
+	s.cleanup.cleanupSummaryBatch(ctx, all)
 
 	// 清理关联会话的 Redis 缓存和消息
 	if s.conversationRepo != nil && s.chatCache != nil {
@@ -174,33 +169,9 @@ func (s *notebookService) Delete(userID, notebookID uint) error {
 	}
 
 	// 软删除该笔记本下所有 source 并做对象清理（软删除失败不删对象，但继续删 notebook）
-	_ = cleaner.deleteAndCleanupObjectsByNotebook(notebookID, all)
+	_ = s.cleanup.deleteAndCleanupObjectsByNotebook(notebookID, all)
 
 	return s.notebookRepo.Delete(notebookID)
-}
-
-// SetStorage 注入文件存储（用于删除笔记本时按引用计数清理 MinIO 原文件）
-func (s *notebookService) SetStorage(fs storage.FileStorage) {
-	if s.cleanup == nil {
-		s.cleanup = newSourceCleaner(s.sourceRepo, nil, fs, s.ingestionSvc, s.summaryCache)
-		return
-	}
-	s.cleanup.storage = fs
-}
-
-// cleanupWithStorage 返回带文件存储的清理器（未显式注入时回退到服务层共享存储）
-func (s *notebookService) cleanupWithStorage() *sourceCleaner {
-	if s.cleanup == nil {
-		return newSourceCleaner(s.sourceRepo, nil, resolveSharedFileStorage(), s.ingestionSvc, s.summaryCache)
-	}
-	if s.cleanup.storage == nil {
-		if fs := resolveSharedFileStorage(); fs != nil {
-			cp := *s.cleanup
-			cp.storage = fs
-			return &cp
-		}
-	}
-	return s.cleanup
 }
 
 // cleanupNotebookConversations 清理笔记本下所有会话的 Redis 缓存和消息

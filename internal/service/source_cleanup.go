@@ -2,9 +2,7 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"strings"
-	"sync"
 
 	"go.uber.org/zap"
 
@@ -17,30 +15,6 @@ import (
 )
 
 const sourceCleanupPageSize = 200
-
-// sharedFileStorage 服务层共享的文件存储实现。
-// 背景：NotebookService 的构造函数（冻结契约）不接收 storage 参数，但删除笔记本需要按引用计数
-// 清理 MinIO 原文件；因此由 SourceService 构造时登记，NotebookService 构造时取用，
-// 并可通过 SetStorage 显式覆盖。
-var sharedFileStorage = struct {
-	mu sync.RWMutex
-	fs storage.FileStorage
-}{}
-
-func registerSharedFileStorage(fs storage.FileStorage) {
-	if fs == nil {
-		return
-	}
-	sharedFileStorage.mu.Lock()
-	defer sharedFileStorage.mu.Unlock()
-	sharedFileStorage.fs = fs
-}
-
-func resolveSharedFileStorage() storage.FileStorage {
-	sharedFileStorage.mu.RLock()
-	defer sharedFileStorage.mu.RUnlock()
-	return sharedFileStorage.fs
-}
 
 // sourceCleaner 统一清理实现：所有 source 删除入口（含删除笔记本）共用同一套步骤。
 type sourceCleaner struct {
@@ -138,7 +112,7 @@ func (c *sourceCleaner) cleanupObjects(sources []*entity.Source) {
 		paths = append(paths, fp)
 	}
 	for _, fp := range paths {
-		n, err := c.countActiveByFilePath(fp)
+		n, err := c.sourceRepo.CountActiveByFilePath(fp)
 		if err != nil {
 			logger.Error("统计 source 原文件引用数失败",
 				zap.String("file_path", fp),
@@ -156,18 +130,6 @@ func (c *sourceCleaner) cleanupObjects(sources []*entity.Source) {
 			)
 		}
 	}
-}
-
-// countActiveByFilePath 统计未软删除 source 中相同 file_path 的条数。
-// 仓储实现缺失该能力或调用异常时按“计数失败”处理（跳过对象删除），不中断整个删除流程。
-func (c *sourceCleaner) countActiveByFilePath(filePath string) (count int64, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			count = 0
-			err = fmt.Errorf("统计 source 原文件引用数异常: %v", r)
-		}
-	}()
-	return c.sourceRepo.CountActiveByFilePath(filePath)
 }
 
 // deleteAndCleanupObjectsByNotebook source 软删除（按笔记本）+ 对象清理；返回 DB 软删错误。

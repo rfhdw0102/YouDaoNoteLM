@@ -29,7 +29,6 @@ func NewSourceService(sourceRepo repository.SourceRepository, storage storage.Fi
 	if len(parentRepo) > 0 {
 		parent = parentRepo[0]
 	}
-	registerSharedFileStorage(storage)
 	return &sourceService{
 		sourceRepo:   sourceRepo,
 		storage:      storage,

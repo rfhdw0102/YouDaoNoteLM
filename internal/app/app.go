@@ -261,14 +261,8 @@ func (a *App) initDependencies() {
 
 	// 创建笔记本和资料来源服务（需要依赖 IngestionService 来删除向量数据）
 	parentBlockRepo := repository.NewParentBlockRepository(a.mysqlDB)
-	notebookSvc := service.NewNotebookService(notebookRepo, sourceRepo, conversationRepo, messageRepo, ingestionSvc, chatCache, sourceSummaryCache, parentBlockRepo)
+	notebookSvc := service.NewNotebookService(notebookRepo, sourceRepo, conversationRepo, messageRepo, ingestionSvc, chatCache, sourceSummaryCache, parentBlockRepo, minioStorage)
 	sourceSvc := service.NewSourceService(sourceRepo, minioStorage, ingestionSvc, sourceSummaryCache, parentBlockRepo)
-	// 笔记本删除需要按引用计数清理 MinIO 原文件，注入对象存储
-	if setter, ok := notebookSvc.(interface {
-		SetStorage(externalStorage.FileStorage)
-	}); ok {
-		setter.SetStorage(minioStorage)
-	}
 
 	// 创建导入服务（ASR 通过 ConfigService 动态获取，RAG 通过 IngestionService）
 	importerSvc := service.NewImporterService(
