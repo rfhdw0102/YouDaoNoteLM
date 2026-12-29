@@ -134,6 +134,17 @@ func ParseValidationErrors(err error) string {
 	return strings.Join(msgs, "；")
 }
 
+// fieldLabelCompactMap 由 fieldLabelMap 生成的归一化映射：键去掉下划线/连字符并小写，
+// 用于匹配 validator 返回的 Go 字段名（如 "CaptchaID"）与 JSON 名（如 "captcha_id"）不一致的情况。
+var fieldLabelCompactMap = func() map[string]string {
+	m := make(map[string]string, len(fieldLabelMap))
+	normalize := strings.NewReplacer("_", "", "-", "")
+	for k, v := range fieldLabelMap {
+		m[normalize.Replace(strings.ToLower(k))] = v
+	}
+	return m
+}()
+
 // resolveFieldLabel 从 validator.FieldError 解析出中文字段标签
 func resolveFieldLabel(fieldErr validator.FieldError) string {
 	// 优先用 StructField()（不带命名空间），如 "Name"
@@ -143,9 +154,9 @@ func resolveFieldLabel(fieldErr validator.FieldError) string {
 	if label, ok := fieldLabelMap[lower]; ok {
 		return label
 	}
-	// 兼容 snake_case / 连字符形式
+	// 兼容 snake_case / 连字符 / Go 字段名（如 CaptchaID -> captchaid 命中 captcha_id 的归一化键）
 	compact := strings.NewReplacer("_", "", "-", "").Replace(lower)
-	if label, ok := fieldLabelMap[compact]; ok {
+	if label, ok := fieldLabelCompactMap[compact]; ok {
 		return label
 	}
 	// 未映射的英文字段统一回退为 "参数"，不暴露 Go struct 内部字段名
