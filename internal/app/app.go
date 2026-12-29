@@ -269,6 +269,7 @@ func (a *App) initDependencies() {
 		configSvc, markitdownClient, minioStorage,
 		sourceRepo, importTaskCache, audioPreviewCache,
 		ingestionSvc, structurer, sourceSummaryCache,
+		parentBlockRepo,
 	)
 
 	// 创建 RAGRetriever
