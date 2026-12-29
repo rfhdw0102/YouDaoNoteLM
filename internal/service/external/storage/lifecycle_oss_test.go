@@ -265,7 +265,7 @@ func TestOss01_MinIOStorageUsesNewKeyAndLifecycleStaticCheck(t *testing.T) {
 		t.Fatal("MinioStorage.Upload 应使用 GenerateUploadObjectKey 生成上传对象键")
 	}
 	if strings.Contains(src, "uploads/%d%s") {
-		t.Fatal("MinioStorage.Upload 不应再使用旧的 uploads/%d%s 拼接")
+		t.Fatal("MinioStorage.Upload 不应再使用旧的 uploads/<时间戳><扩展名> 拼接")
 	}
 	if !strings.Contains(src, "EnsureTmpLifecycle") {
 		t.Fatal("NewMinIOStorage 应在 bucket 就绪后调用 EnsureTmpLifecycle")

@@ -433,8 +433,8 @@ func (r *ossFakeMessageRepo) DeleteByConversationID(conversationID uint) error {
 // ===== 语法完整性断言 =====
 
 var (
-	_ storage.FileStorage        = (*ossFakeStorage)(nil)
-	_ rag.IngestionService       = (*ossFakeIngestion)(nil)
+	_ storage.FileStorage         = (*ossFakeStorage)(nil)
+	_ rag.IngestionService        = (*ossFakeIngestion)(nil)
 	_ repository.SourceRepository = (*ossFakeSourceRepo)(nil)
 )
 
@@ -460,15 +460,15 @@ func ossSource(id, userID, notebookID uint, filePath string) *entity.Source {
 }
 
 type ossFixture struct {
-	rec        *ossRecorder
-	repo       *ossFakeSourceRepo
-	parent     *ossFakeParentRepo
-	fs         *ossFakeStorage
-	ing        *ossFakeIngestion
-	nbRepo     *ossFakeNotebookRepo
-	convRepo   *ossFakeConversationRepo
-	msgRepo    *ossFakeMessageRepo
-	svc        SourceService
+	rec         *ossRecorder
+	repo        *ossFakeSourceRepo
+	parent      *ossFakeParentRepo
+	fs          *ossFakeStorage
+	ing         *ossFakeIngestion
+	nbRepo      *ossFakeNotebookRepo
+	convRepo    *ossFakeConversationRepo
+	msgRepo     *ossFakeMessageRepo
+	svc         SourceService
 	notebookSvc NotebookService
 }
 
@@ -485,7 +485,7 @@ func newOSSSourceFixture(sources ...*entity.Source) *ossFixture {
 		msgRepo:  &ossFakeMessageRepo{rec: rec},
 	}
 	f.svc = NewSourceService(f.repo, f.fs, f.ing, nil, f.parent)
-	f.notebookSvc = NewNotebookService(f.nbRepo, f.repo, f.convRepo, f.msgRepo, f.ing, nil, nil, f.parent)
+	f.notebookSvc = NewNotebookService(f.nbRepo, f.repo, f.convRepo, f.msgRepo, f.ing, nil, nil, f.parent, f.fs)
 	return f
 }
 
