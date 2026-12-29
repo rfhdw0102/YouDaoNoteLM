@@ -260,8 +260,9 @@ func (a *App) initDependencies() {
 	}
 
 	// 创建笔记本和资料来源服务（需要依赖 IngestionService 来删除向量数据）
-	notebookSvc := service.NewNotebookService(notebookRepo, sourceRepo, conversationRepo, messageRepo, ingestionSvc, chatCache, sourceSummaryCache)
-	sourceSvc := service.NewSourceService(sourceRepo, minioStorage, ingestionSvc, sourceSummaryCache)
+	parentBlockRepo := repository.NewParentBlockRepository(a.mysqlDB)
+	notebookSvc := service.NewNotebookService(notebookRepo, sourceRepo, conversationRepo, messageRepo, ingestionSvc, chatCache, sourceSummaryCache, parentBlockRepo, minioStorage)
+	sourceSvc := service.NewSourceService(sourceRepo, minioStorage, ingestionSvc, sourceSummaryCache, parentBlockRepo)
 
 	// 创建导入服务（ASR 通过 ConfigService 动态获取，RAG 通过 IngestionService）
 	importerSvc := service.NewImporterService(
@@ -271,7 +272,6 @@ func (a *App) initDependencies() {
 	)
 
 	// 创建 RAGRetriever
-	parentBlockRepo := repository.NewParentBlockRepository(a.mysqlDB)
 	retrieverEmbedderProvider := func(ctx context.Context, userID uint) (rag.EmbeddingSpec, error) {
 		cfg, err := configSvc.GetUserConfig(userID, "embedding")
 		if err != nil {

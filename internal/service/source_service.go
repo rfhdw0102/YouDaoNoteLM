@@ -21,10 +21,21 @@ type sourceService struct {
 	storage      storage.FileStorage
 	ingestionSvc rag.IngestionService
 	summaryCache *cache.SourceSummaryCache
+	cleanup      *sourceCleaner
 }
 
-func NewSourceService(sourceRepo repository.SourceRepository, storage storage.FileStorage, ingestionSvc rag.IngestionService, summaryCache *cache.SourceSummaryCache) SourceService {
-	return &sourceService{sourceRepo: sourceRepo, storage: storage, ingestionSvc: ingestionSvc, summaryCache: summaryCache}
+func NewSourceService(sourceRepo repository.SourceRepository, storage storage.FileStorage, ingestionSvc rag.IngestionService, summaryCache *cache.SourceSummaryCache, parentRepo ...repository.ParentBlockRepository) SourceService {
+	var parent repository.ParentBlockRepository
+	if len(parentRepo) > 0 {
+		parent = parentRepo[0]
+	}
+	return &sourceService{
+		sourceRepo:   sourceRepo,
+		storage:      storage,
+		ingestionSvc: ingestionSvc,
+		summaryCache: summaryCache,
+		cleanup:      newSourceCleaner(sourceRepo, parent, storage, ingestionSvc, summaryCache),
+	}
 }
 
 func (s *sourceService) List(userID, notebookID uint, keyword string, page, size int) ([]*response.SourceResponse, int64, error) {
@@ -77,74 +88,55 @@ func (s *sourceService) Delete(id uint) error {
 	if err != nil {
 		return err
 	}
-
-	// 删除向量库中的向量数据
-	if s.ingestionSvc != nil && source.Vectorized {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := s.ingestionSvc.DeleteSource(ctx, source.UserID, id); err != nil {
-			logger.Error("删除源向量数据失败",
-				zap.Uint("source_id", id),
-				zap.Error(err),
-			)
-			// 向量删除失败不阻塞主流程，记录日志继续
-		}
-	}
-
-	// 删除摘要缓存
-	if s.summaryCache != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := s.summaryCache.Delete(ctx, id); err != nil {
-			logger.Warn("删除摘要缓存失败",
-				zap.Uint("source_id", id),
-				zap.Error(err),
-			)
-		}
-	}
-
-	return s.sourceRepo.Delete(id)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return s.cleanup.CleanupOne(ctx, source)
 }
 
 func (s *sourceService) BatchDelete(ids []uint) error {
-	// 批量删除前，先删除每个 source 的向量数据
-	if s.ingestionSvc != nil && len(ids) > 0 {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-
-		for _, id := range ids {
-			source, err := s.sourceRepo.FindByID(id)
-			if err != nil || source == nil {
-				continue
-			}
-			if source.Vectorized {
-				if err := s.ingestionSvc.DeleteSource(ctx, source.UserID, id); err != nil {
-					logger.Error("批量删除时删除源向量数据失败",
-						zap.Uint("source_id", id),
-						zap.Error(err),
-					)
-				}
-			}
-		}
+	if len(ids) == 0 {
+		return nil
 	}
-
-	// 批量删除摘要缓存
-	if s.summaryCache != nil && len(ids) > 0 {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := s.summaryCache.BatchDelete(ctx, ids); err != nil {
-			logger.Warn("批量删除摘要缓存失败",
-				zap.Uints("source_ids", ids),
-				zap.Error(err),
-			)
+	sources := make([]*entity.Source, 0, len(ids))
+	for _, id := range ids {
+		source, err := s.sourceRepo.FindByID(id)
+		if err != nil || source == nil {
+			continue
 		}
+		sources = append(sources, source)
 	}
-
-	return s.sourceRepo.BatchDelete(ids)
+	if len(sources) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	return s.cleanup.CleanupBatch(ctx, sources)
 }
 
 func (s *sourceService) DeleteFailed(userID, notebookID uint) (int64, error) {
-	return s.sourceRepo.DeleteFailedByNotebook(userID, notebookID)
+	failed, err := s.sourceRepo.FindFailedByNotebook(userID, notebookID)
+	if err != nil {
+		return 0, err
+	}
+	if len(failed) == 0 {
+		return 0, nil
+	}
+	var deleted int64
+	for _, src := range failed {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err := s.cleanup.CleanupOne(ctx, src)
+		cancel()
+		if err != nil {
+			logger.Error("删除失败的 source 记录失败",
+				zap.Uint("source_id", src.ID),
+				zap.Uint("notebook_id", notebookID),
+				zap.Error(err),
+			)
+			continue
+		}
+		deleted++
+	}
+	return deleted, nil
 }
 
 func (s *sourceService) GetContent(id uint) (string, error) {
@@ -436,33 +428,9 @@ func (s *sourceService) DeleteForUser(userID, id uint) error {
 	if err != nil {
 		return err
 	}
-
-	// 删除向量库中的向量数据
-	if s.ingestionSvc != nil && source.Vectorized {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := s.ingestionSvc.DeleteSource(ctx, source.UserID, id); err != nil {
-			logger.Error("删除源向量数据失败",
-				zap.Uint("source_id", id),
-				zap.Error(err),
-			)
-			// 向量删除失败不阻塞主流程，记录日志继续
-		}
-	}
-
-	// 删除摘要缓存
-	if s.summaryCache != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := s.summaryCache.Delete(ctx, id); err != nil {
-			logger.Warn("删除摘要缓存失败",
-				zap.Uint("source_id", id),
-				zap.Error(err),
-			)
-		}
-	}
-
-	return s.sourceRepo.Delete(id)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return s.cleanup.CleanupOne(ctx, source)
 }
 
 func (s *sourceService) BatchDeleteForUser(userID uint, ids []uint) error {
@@ -496,39 +464,21 @@ func (s *sourceService) BatchDeleteForUser(userID uint, ids []uint) error {
 		return bizerrors.New(bizerrors.CodeNotFound, "资源不存在")
 	}
 
-	// 预检通过，逐条删除向量数据（均为本人资源）
-	if s.ingestionSvc != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-		for _, id := range ids {
-			source, err := s.sourceRepo.FindByID(id)
-			if err != nil || source == nil {
-				continue
-			}
-			if source.Vectorized {
-				if err := s.ingestionSvc.DeleteSource(ctx, source.UserID, id); err != nil {
-					logger.Error("批量删除时删除源向量数据失败",
-						zap.Uint("source_id", id),
-						zap.Error(err),
-					)
-				}
-			}
+	// 预检通过，按 ids 顺序收集存在的 source 后统一清理
+	sources := make([]*entity.Source, 0, len(ids))
+	for _, id := range ids {
+		source, err := s.sourceRepo.FindByID(id)
+		if err != nil || source == nil {
+			continue
 		}
+		sources = append(sources, source)
 	}
-
-	// 批量删除摘要缓存
-	if s.summaryCache != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := s.summaryCache.BatchDelete(ctx, ids); err != nil {
-			logger.Warn("批量删除摘要缓存失败",
-				zap.Uints("source_ids", ids),
-				zap.Error(err),
-			)
-		}
+	if len(sources) == 0 {
+		return nil
 	}
-
-	return s.sourceRepo.BatchDelete(ids)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	return s.cleanup.CleanupBatch(ctx, sources)
 }
 
 func (s *sourceService) GetContentForUser(userID, id uint) (string, error) {
@@ -653,7 +603,9 @@ func (s *sourceService) DeleteByNoteAndNotebook(userID, notebookID uint, title s
 
 	for _, src := range sources {
 		if src.Name == title && src.Type == "note" {
-			return s.Delete(src.ID)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			return s.cleanup.CleanupOne(ctx, src)
 		}
 	}
 

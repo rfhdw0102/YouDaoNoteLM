@@ -17,6 +17,10 @@ type SourceRepository interface {
 	UpdateStatus(id uint, status string, errMsg string) error
 	SetVectorized(id uint) error
 	DeleteFailedByNotebook(userID, notebookID uint) (int64, error)
+	// CountActiveByFilePath 统计未软删除 source 中相同 file_path 的条数
+	CountActiveByFilePath(filePath string) (int64, error)
+	// FindFailedByNotebook 获取用户+笔记本下 status=failed 的未软删除 source 列表
+	FindFailedByNotebook(userID, notebookID uint) ([]*entity.Source, error)
 	// ResetVectorizedByUserID 重置用户所有资料的向量化状态（删除向量模型后调用）
 	ResetVectorizedByUserID(userID uint) error
 	// FindUnvectorizedByUserID 获取用户所有未向量化的资料

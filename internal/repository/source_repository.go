@@ -114,6 +114,20 @@ func (r *sourceRepository) DeleteFailedByNotebook(userID, notebookID uint) (int6
 	return result.RowsAffected, result.Error
 }
 
+// CountActiveByFilePath 统计未软删除 source 中相同 file_path 的条数（GORM 自动附加 deleted_at IS NULL）
+func (r *sourceRepository) CountActiveByFilePath(filePath string) (int64, error) {
+	var n int64
+	err := r.db.Model(&entity.Source{}).Where("file_path = ?", filePath).Count(&n).Error
+	return n, err
+}
+
+// FindFailedByNotebook 获取用户+笔记本下 status=failed 的未软删除 source 列表
+func (r *sourceRepository) FindFailedByNotebook(userID, notebookID uint) ([]*entity.Source, error) {
+	var sources []*entity.Source
+	err := r.db.Where("user_id = ? AND notebook_id = ? AND status = ?", userID, notebookID, "failed").Find(&sources).Error
+	return sources, err
+}
+
 // ResetVectorizedByUserID 重置用户所有资料的向量化状态
 // 删除向量模型后调用，将所有已向量化的资料标记为未向量化，状态改为 ready 以便重新导入
 func (r *sourceRepository) ResetVectorizedByUserID(userID uint) error {
