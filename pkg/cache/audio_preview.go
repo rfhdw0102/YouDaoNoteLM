@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 )
 
 // AudioPreview 音频预览缓存结构
@@ -32,6 +35,37 @@ func NewAudioPreviewCache(cache *Cache) *AudioPreviewCache {
 
 // key 前缀
 const audioPreviewPrefix = "audio:preview:"
+
+// 音频确认租约锁 TTL
+const audioConfirmLockTTL = 5 * time.Minute
+
+// AcquireConfirmLock 原子抢占音频确认租约锁：key audio:preview:<previewID>:confirm_lock，
+// SET NX + 随机 token + TTL 5 分钟。抢到返回 (token, true, nil)；已被占用返回 ("", false, nil)；
+// Redis 出错返回 ("", false, err)。
+func (c *AudioPreviewCache) AcquireConfirmLock(ctx context.Context, previewID string) (string, bool, error) {
+	key := fmt.Sprintf("%s%s:confirm_lock", audioPreviewPrefix, previewID)
+	token := uuid.New().String()
+	ok, err := c.cache.client.SetNX(ctx, key, token, audioConfirmLockTTL).Result()
+	if err != nil {
+		return "", false, err
+	}
+	return token, ok, nil
+}
+
+// releaseConfirmLockScript 仅当锁值等于 token 时删除（同 chat_cache.go 的 releaseLockScript 模式）
+var releaseConfirmLockScript = redis.NewScript(`
+	if redis.call("get", KEYS[1]) == ARGV[1] then
+		return redis.call("del", KEYS[1])
+	end
+	return 0
+`)
+
+// ReleaseConfirmLock 仅当锁值等于 token 时删除（Lua 脚本，同 chat_cache.go 的 releaseLockScript 模式）；
+// token 不匹配（锁已被他人持有或已过期）不视为错误，返回 nil；Redis 出错返回 err。
+func (c *AudioPreviewCache) ReleaseConfirmLock(ctx context.Context, previewID string, token string) error {
+	key := fmt.Sprintf("%s%s:confirm_lock", audioPreviewPrefix, previewID)
+	return releaseConfirmLockScript.Run(ctx, c.cache.client, []string{key}, token).Err()
+}
 
 // Save 保存音频预览（按过期时间设置TTL）
 func (c *AudioPreviewCache) Save(ctx context.Context, preview *AudioPreview) error {

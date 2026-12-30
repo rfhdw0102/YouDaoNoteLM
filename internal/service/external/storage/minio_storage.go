@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -70,6 +69,11 @@ func NewMinIOStorage(endpoint, accessKey, secretKey, bucket, publicEndpoint stri
 		logger.Info("MinIO bucket 已存在", zap.String("bucket", bucket))
 	}
 
+	// 确保 tmp/ 前缀生命周期规则存在（失败仅告警，不阻塞启动）
+	if err := EnsureTmpLifecycle(ctx, client, bucket); err != nil {
+		logger.Warn("确保 MinIO 生命周期规则失败", zap.Error(err))
+	}
+
 	return &MinioStorage{client: client, presignClient: presignClient, bucket: bucket, publicEndpoint: publicEndpoint, accessKey: accessKey, secretKey: secretKey}, nil
 }
 
@@ -85,7 +89,7 @@ func (s *MinioStorage) Upload(file *multipart.FileHeader) (string, error) {
 		}
 	}()
 
-	objectName := fmt.Sprintf("uploads/%d%s", time.Now().UnixMilli(), filepath.Ext(file.Filename))
+	objectName := GenerateUploadObjectKey(time.Now(), file.Filename)
 
 	_, err = s.client.PutObject(context.Background(), s.bucket, objectName, src, file.Size,
 		minio.PutObjectOptions{ContentType: file.Header.Get("Content-Type")})

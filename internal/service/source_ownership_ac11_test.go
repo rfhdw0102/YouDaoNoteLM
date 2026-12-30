@@ -110,6 +110,27 @@ func (r *ac11SourceRepo) BatchDelete(ids []uint) error {
 	return nil
 }
 
+func (r *ac11SourceRepo) CountActiveByFilePath(filePath string) (int64, error) {
+	var n int64
+	for _, rec := range r.records {
+		if rec.FilePath == filePath {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (r *ac11SourceRepo) FindFailedByNotebook(userID, notebookID uint) ([]*entity.Source, error) {
+	out := make([]*entity.Source, 0)
+	for _, rec := range r.records {
+		if rec.UserID == userID && rec.NotebookID == notebookID && rec.Status == "failed" {
+			cp := *rec
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
+}
+
 type ac11FakeFileStorage struct {
 	presignCalls int
 	lastPath     string

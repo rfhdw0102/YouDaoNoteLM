@@ -346,6 +346,36 @@ docker compose down -v && docker compose up -d
 docker system df
 ```
 
+<details>
+<summary><b>🧹 历史遗留对象对账清理（storage-gc）</b></summary>
+
+`storage-gc` 是一次性离线对账 CLI（`AC-OSS-04`），用于清理历史上上传过但从未成功建立（或已彻底清理引用）对象存储记录而遗留的孤儿文件。它**不是** server 常驻定时任务。
+
+**清理口径（只读对比，不改数据库）：**
+- 仅检查对象存储 `uploads/` 前缀下的对象（不触碰 `avatars/`、`tmp/` 等其它前缀）。
+- 读取 MySQL 全部**未软删除** source 的 `file_path` 集合（只读查询，不写库、不改 schema、不做 AutoMigrate）。
+- 候选 = key 不在活跃集合中，**且** `LastModified` 早于 `now - grace`（严格早于）。
+
+**1. 先 dry-run（默认，只读、零删除、零写库）：**
+
+```bash
+go run ./cmd/storage-gc -config configs/config.yaml
+```
+
+输出逐条候选的 `key`、`size`（字节）、`last_modified`（RFC3339）以及汇总候选数与总字节；退出码为 `0`。不传 `-config` 时与服务端 `config.Load` 约定一致（默认找 `./configs/config.yaml`）。
+
+**2. 人工核对清单无误后再执行删除：**
+
+```bash
+go run ./cmd/storage-gc -config configs/config.yaml -execute
+```
+
+`-execute` 会逐条删除候选并打印 `DELETED` / `FAILED` 结果，最后汇总成功与失败数；单条失败只记录并继续、不自动重试；**只要有任意一条删除失败，进程退出码即为 `1`**（全部成功为 `0`）。前置读取（配置/后端连接/查库/列对象）失败同样退出码非 `0`。
+
+**`-grace` 宽限期含义：** 默认 `24h`。`LastModified` 晚于 `now - grace`（即上传时间距今不足宽限期）的对象，即使暂时查不到活跃引用也会保留，避免误删“刚上传完成、尚未落库建 source”的在途文件。可按需调整（如 `-grace 48h`），负数宽限期会被拒绝。
+
+</details>
+
 ---
 
 ## ❓ 六、常见问题
